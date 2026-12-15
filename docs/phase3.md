@@ -159,3 +159,12 @@
   - ไม่นำเข้าชื่อ/เบอร์ผู้ประสานงาน (ข้อมูลส่วนบุคคล) · 29 แห่ง (ศรีสาคร 22, สุคิริน 7) ไม่มีพิกัดในต้นฉบับ · สถานะเริ่มต้น "เตรียมพร้อม"
   - นำเข้าซ้ำได้: อัปเดตชื่อ/ที่อยู่/พิกัด/ความจุ/สิ่งอำนวยความสะดวก แต่ไม่ทับสถานะ ผู้พักพิง และการแสดงผลที่เจ้าหน้าที่ตั้งไว้
   - ที่มาข้อมูลเก็บใน settings `shelters_source` แสดงใต้รายการ · รายการแสดงทีละ 30 · แผนที่ใช้จุดเล็กเมื่อมีมากกว่า 40 แห่ง
+
+### สถิติการใช้งาน (16 ธ.ค. 2569)
+- `public/analytics.js` โหลดในหน้าแรกและ /report (ไม่ใส่ใน /admin)
+- Cloudflare Web Analytics: site_tag 2ad9c41af79b4c11b05fbf85bbd6cbf7 · ไม่ใช้ cookie · ดูที่ Dashboard → Analytics & Logs → Web Analytics
+- Google Tag Manager GTM-5MN7WPPC (GA4 G-C336C95FZN) · Consent Mode v2: analytics_storage = denied จนผู้ใช้กด "ยอมรับ" (localStorage `fc:consent`) · โฆษณาปิดทั้งหมด
+- ลิงก์ "ตั้งค่าคุกกี้" ท้ายการ์ดเกี่ยวกับระบบ (หน้าตั้งค่า) เปิดแถบขอความยินยอมใหม่
+- dataLayer events: `virtual_page_view` (page_path /report /info /help /hotlines /settings) ทุกครั้งที่เปลี่ยนเมนู, `fc_call` (ลิงก์ tel:), `fc_navigate` (นำทาง Google Maps), `fc_<ชื่อ>` จาก `data-track`
+- ใน GTM ต้องสร้าง Trigger "Custom Event = virtual_page_view" + GA4 Event page_view (page_location/page_title จาก Data Layer Variable)
+- CSP (`_headers`) อนุญาต googletagmanager.com, *.google-analytics.com, *.analytics.google.com, static.cloudflareinsights.com, cloudflareinsights.com

@@ -774,6 +774,7 @@ async function main() {
   $('#shelter-district').onchange = () => { SH.show = 30; renderShelters(); };
   $('#shelter-open-only').onchange = () => { SH.show = 30; renderShelters(); };
   $('#shelter-near').onclick = shelterNearMe;
+  $('#cookie-settings').onclick = (e) => { e.preventDefault(); window.fcConsent?.reset(); };
   addEventListener('hashchange', route);
   addEventListener('online', netStatus);
   addEventListener('offline', netStatus);
