@@ -833,6 +833,8 @@
     outline-offset: 2px;
   }
   .nav-item:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  a.nav-item { text-decoration: none; }
+  .nav-home { border-bottom: 1px solid rgba(255,255,255,.12); margin-bottom: 6px; padding-bottom: 12px; }
   .form-control:focus-visible { box-shadow: 0 0 0 3px rgba(59,130,246,0.35); }
 
   /* ปุ่ม/ตัวเลือกบนมือถือควรกดง่าย (อย่างน้อย ~44px) */
@@ -2858,6 +2860,7 @@ function changeMyProvince() {
 
 function buildSidebar() {
   var items = [
+    { href: '/#report', icon: 'fa-home', label: 'กลับหน้าแรก' },
     { id: 'dashboard', icon: 'fa-chart-pie', label: 'แดชบอร์ด' },
     { id: 'reports', icon: 'fa-water', label: 'รายงานน้ำท่วม' },
     { id: 'report-form', icon: 'fa-plus-circle', label: 'สร้างรายงาน', publicLabel: 'รายงาน (เข้าสู่ระบบ)', publicIcon: 'fa-lock' },
@@ -2879,6 +2882,12 @@ function buildSidebar() {
       sec.className = 'nav-section';
       sec.textContent = item.section;
       nav.appendChild(sec);
+    } else if (item.href) {
+      var a = document.createElement('a');
+      a.className = 'nav-item nav-home';
+      a.href = item.href;
+      a.innerHTML = '<i class="fas ' + item.icon + '"></i><span>' + item.label + '</span>';
+      nav.appendChild(a);
     } else {
       var el = document.createElement('div');
       el.className = 'nav-item' + (item.id === APP.currentView ? ' active' : '');
