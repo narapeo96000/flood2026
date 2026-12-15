@@ -88,7 +88,7 @@
 
 ## งานค้าง
 
-1. เปลี่ยน Channel secret (เคยส่งผ่านแชต) แล้วตั้งใหม่ด้วย `npx wrangler secret put LINE_CHANNEL_SECRET` และเปลี่ยน Channel เป็น Published ก่อนเปิดใช้งานทั่วไป
+1. ~~เปลี่ยน Channel secret และเปลี่ยน Channel เป็น Published~~ — ทำแล้ว (15 ธ.ค. 2569)
 2. ตั้ง LINE OA + LINE_MESSAGING_TOKEN เพื่อเปิดการแจ้งผลอนุมัติ
 3. หาไฟล์ทะเบียนสถานศึกษาแล้วนำเข้า
 4. รัน MigrateImages.gs
