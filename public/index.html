@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b4f8a">
+<title>NARAPEO FLOOD CARE</title>
+<style>
+  :root { --blue:#0b4f8a; --red:#c62828; --bg:#f4f7fb; --text:#1b2733; --muted:#5b6b7b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: "Sarabun","Noto Sans Thai","Leelawadee UI",Tahoma,sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--blue); color:#fff; padding:20px 16px; }
+  header h1 { margin:0; font-size:1.35rem; letter-spacing:.5px; }
+  header p { margin:4px 0 0; opacity:.85; font-size:.95rem; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  .notice { background:#fff8e1; border-left:4px solid #f9a825; padding:12px 14px; border-radius:6px; margin-bottom:16px; }
+  h2 { font-size:1.1rem; margin:20px 0 8px; }
+  ul { list-style:none; padding:0; margin:0; }
+  li a { display:flex; justify-content:space-between; align-items:center; gap:12px; background:#fff; border-radius:8px;
+         padding:12px 14px; margin-bottom:8px; text-decoration:none; color:inherit; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  li .phone { font-weight:700; font-size:1.2rem; color:var(--red); white-space:nowrap; }
+  li small { display:block; color:var(--muted); }
+  footer { text-align:center; color:var(--muted); font-size:.85rem; padding:24px 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NARAPEO FLOOD CARE</h1>
+  <p>ระบบรายงานสถานการณ์อุทกภัยและดินถล่ม จังหวัดนราธิวาส</p>
+</header>
+<main>
+  <div class="notice">ระบบอยู่ระหว่างพัฒนา (ระยะที่ 0) ปุ่มขอความช่วยเหลือ แผนที่ และการแจ้งเตือนจะเปิดใช้ในระยะที่ 1</div>
+  <h2>สายด่วนฉุกเฉิน</h2>
+  <ul id="hotlines"><li>กำลังโหลด…</li></ul>
+</main>
+<footer>สำนักงานศึกษาธิการจังหวัดนราธิวาส</footer>
+<script>
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  fetch('/api/hotlines').then(r => r.json()).then(({ hotlines }) => {
+    document.getElementById('hotlines').innerHTML = hotlines.map(h =>
+      `<li><a href="tel:${esc(h.phone)}"><span>${esc(h.name)}<small>${esc(h.category)}</small></span><span class="phone">${esc(h.phone)}</span></a></li>`
+    ).join('');
+  }).catch(() => {
+    document.getElementById('hotlines').innerHTML = '<li>โหลดข้อมูลไม่สำเร็จ</li>';
+  });
+</script>
+</body>
+</html>
