@@ -313,7 +313,7 @@ let shelters = [];
 async function loadShelters() {
   ({ shelters } = await api('/admin/shelters'));
   $('#shelter-rows').innerHTML = shelters.map((h) => `<tr class="${h.active ? '' : 'off'}">
-    <td>${esc(h.name)}</td><td>${esc(h.district || '-')}</td><td>${esc(SH_STATUS[h.status] || h.status)}</td>
+    <td>${esc(h.name)}${h.code ? ` <small class="muted">${esc(h.code)}</small>` : ''}</td><td>${esc(h.district || '-')}</td><td>${esc(SH_STATUS[h.status] || h.status)}</td>
     <td>${h.occupancy != null ? esc(h.occupancy) + '/' : ''}${h.capacity != null ? esc(h.capacity) : '-'}</td>
     <td>${h.lat != null ? '✓' : '<span class="muted">ไม่มี</span>'}</td>
     <td class="act"><button class="btn small ghost" data-sedit="${esc(h.id)}">แก้ไข</button> <button class="btn small ghost" data-sdel="${esc(h.id)}">ลบ</button></td></tr>`).join('')

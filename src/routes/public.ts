@@ -105,11 +105,12 @@ pub.get('/flood-summary', async (c) => {
 /** ศูนย์พักพิง (หน้า "ช่วยเหลือ") — เฉพาะที่เปิดแสดงผล */
 pub.get('/shelters', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT id, name, district, subdistrict, address, lat, lng, capacity, occupancy, phone, facilities, status, note, updated_at
+    `SELECT id, code, name, district, subdistrict, address, lat, lng, capacity, occupancy, phone, facilities, status, note, updated_at
      FROM shelters WHERE active = 1
      ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'full' THEN 1 WHEN 'standby' THEN 2 ELSE 3 END, sort_order, district, name`
   ).all();
-  return c.json({ shelters: results }, 200, { 'Cache-Control': 'public, max-age=60' });
+  const src = await c.env.DB.prepare("SELECT value FROM settings WHERE key = 'shelters_source'").first<{ value: string }>();
+  return c.json({ shelters: results, source: src?.value ?? null }, 200, { 'Cache-Control': 'public, max-age=60' });
 });
 
 /** ภาพเรดาร์ล่าสุดจาก R2 */

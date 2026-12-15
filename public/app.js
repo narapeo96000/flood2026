@@ -219,7 +219,7 @@ function initMap() {
 }
 
 /* ---------------- ศูนย์พักพิง (เมนู ช่วยเหลือ) ---------------- */
-const SH = { map: null, layer: null, markers: {}, me: null, loadedAt: 0 };
+const SH = { map: null, layer: null, markers: {}, me: null, loadedAt: 0, show: 30 };
 const SH_STATUS = { open: ['เปิดรับ', '#2e7d32'], full: ['เต็ม', '#c62828'], standby: ['เตรียมพร้อม', '#f9a825'], closed: ['ปิด', '#78909c'] };
 
 function distKm(a, b) {
@@ -244,7 +244,9 @@ async function loadShelters(force) {
   if (state.shelters) renderShelters();
   if (!force && Date.now() - SH.loadedAt < 60000) return;
   try {
-    state.shelters = (await getJSON('/api/shelters')).shelters || [];
+    const res = await getJSON('/api/shelters');
+    state.shelters = res.shelters || [];
+    $('#shelter-src').textContent = res.source ? 'ที่มาข้อมูล: ' + res.source + ' · สถานะการเปิดศูนย์ปรับปรุงโดยเจ้าหน้าที่' : '';
     store.set('shelters', state.shelters);
     SH.loadedAt = Date.now();
     const sel = $('#shelter-district'), cur = sel.value;
@@ -267,7 +269,8 @@ function renderShelters() {
   }
   const nOpen = all.filter((x) => x.status === 'open').length;
   $('#shelter-count').textContent = all.length ? `(${all.length} แห่ง · เปิดรับ ${nOpen})` : '';
-  $('#shelter-list').innerHTML = list.length ? list.map((x) => {
+  const shown = list.slice(0, SH.show);
+  $('#shelter-list').innerHTML = list.length ? shown.map((x) => {
     const st = SH_STATUS[x.status] || SH_STATUS.standby;
     const cap = x.capacity != null ? (x.occupancy != null ? `${fmt(x.occupancy)}/${fmt(x.capacity)} คน` : `รองรับ ${fmt(x.capacity)} คน`) : '';
     const nav = x.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}` : '';
@@ -282,6 +285,7 @@ function renderShelters() {
         ${x.address ? `<p>📍 ${esc(x.address)}</p>` : ''}
         ${x.facilities ? `<p>🧺 ${esc(x.facilities)}</p>` : ''}
         ${x.note ? `<p>ℹ️ ${esc(x.note)}</p>` : ''}
+        ${x.code ? `<p class="muted"><small>รหัส ปภ. ${esc(x.code)}</small></p>` : ''}
         <p class="muted"><small>ปรับปรุงข้อมูล ${esc(thTime(x.updated_at))}</small></p>
         <div class="sh-actions">
           ${tels.map((p) => `<a class="btn small" href="tel:${esc(p)}">📞 ${esc(p)}</a>`).join('')}
@@ -289,8 +293,10 @@ function renderShelters() {
             <a class="btn small ghost" href="${nav}" target="_blank" rel="noopener">🧭 นำทาง</a>` : '<span class="muted"><small>ยังไม่มีพิกัด</small></span>'}
         </div>
       </div></details></li>`;
-  }).join('') : `<li class="muted">${all.length ? 'ไม่พบศูนย์พักพิงตามเงื่อนไข' : 'ยังไม่มีข้อมูลศูนย์พักพิง (เจ้าหน้าที่กำลังรวบรวม) · ติดต่อสายด่วน ปภ. 1784'}</li>`;
+  }).join('') + (list.length > shown.length ? `<li class="sh-more"><button type="button" class="btn ghost" id="shelter-more">แสดงเพิ่ม (เหลือ ${fmt(list.length - shown.length)} แห่ง)</button></li>` : '') : `<li class="muted">${all.length ? 'ไม่พบศูนย์พักพิงตามเงื่อนไข' : 'ยังไม่มีข้อมูลศูนย์พักพิง (เจ้าหน้าที่กำลังรวบรวม) · ติดต่อสายด่วน ปภ. 1784'}</li>`;
   $$('[data-shmap]').forEach((b) => (b.onclick = () => focusShelter(b.dataset.shmap)));
+  const more = $('#shelter-more');
+  if (more) more.onclick = () => { SH.show += 30; renderShelters(); };
   drawShelterMarkers(list);
 }
 
@@ -298,11 +304,13 @@ function drawShelterMarkers(list) {
   if (!SH.map) return;
   SH.layer.clearLayers();
   SH.markers = {};
-  const pts = [];
+  const pts = [], dense = list.length > 40;
   for (const x of list) {
     if (x.lat == null) continue;
     const st = SH_STATUS[x.status] || SH_STATUS.standby;
-    const m = L.marker([x.lat, x.lng], { icon: L.divIcon({ className: 'sh-pin', html: `<span style="background:${st[1]}">🏠</span>`, iconSize: [30, 30], iconAnchor: [15, 28] }), title: x.name })
+    const m = L.marker([x.lat, x.lng], { icon: dense
+        ? L.divIcon({ className: 'sh-pin sh-dot', html: `<span style="background:${st[1]}"></span>`, iconSize: [14, 14], iconAnchor: [7, 7] })
+        : L.divIcon({ className: 'sh-pin', html: `<span style="background:${st[1]}">🏠</span>`, iconSize: [30, 30], iconAnchor: [15, 28] }), title: x.name })
       .bindPopup(`<b>${esc(x.name)}</b><br>${x.district ? 'อ.' + esc(x.district) + '<br>' : ''}สถานะ: <b style="color:${st[1]}">${st[0]}</b>` +
         (x.capacity != null ? `<br>รองรับ ${fmt(x.capacity)} คน` : '') +
         `<br><a href="https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}" target="_blank" rel="noopener">🧭 นำทาง</a>`)
@@ -763,8 +771,8 @@ async function main() {
     d.hidden = !open;
     $('#ticker-toggle').setAttribute('aria-expanded', String(open));
   };
-  $('#shelter-district').onchange = renderShelters;
-  $('#shelter-open-only').onchange = renderShelters;
+  $('#shelter-district').onchange = () => { SH.show = 30; renderShelters(); };
+  $('#shelter-open-only').onchange = () => { SH.show = 30; renderShelters(); };
   $('#shelter-near').onclick = shelterNearMe;
   addEventListener('hashchange', route);
   addEventListener('online', netStatus);
