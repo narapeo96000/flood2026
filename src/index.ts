@@ -6,6 +6,9 @@ import { refreshSources } from './lib/sources';
 import pub from './routes/public';
 import { adminRoutes, authRoutes } from './routes/admin';
 import rpc, { imageRoute } from './rpc';
+import line from './routes/line';
+import { syncExport } from './rpc/dash';
+import { safeEqual } from './lib/util';
 
 const app = new Hono<AppEnv>();
 
@@ -49,9 +52,18 @@ app.get('/api/health', async (c) => {
 });
 
 app.route('/api', pub);
+app.route('/api/auth/line', line);
 app.route('/api/auth', authRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/rpc', rpc);
+
+// ซิงก์ข้อมูลรายงานลง Google Sheets: สคริปต์ใน Sheet เรียกด้วย Authorization: Bearer <SHEETS_SYNC_KEY>
+app.get('/api/sync/reports', async (c) => {
+  const key = c.env.SHEETS_SYNC_KEY || '';
+  const auth = c.req.header('authorization') || '';
+  if (key.length < 32 || !safeEqual(auth, 'Bearer ' + key)) return c.json({ error: 'unauthorized' }, 401);
+  return c.json(await syncExport(c.env.DB));
+});
 app.route('/api/images', imageRoute);
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 

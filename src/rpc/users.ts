@@ -11,6 +11,8 @@ const MAX_LOGIN_FAIL = 5;
 const LOCKOUT_SEC = 15 * 60;
 const PUBLIC_TOKENS_PER_HOUR = 3000;
 
+const USER_STATUSES = ['active', 'pending', 'suspended'];
+
 const validatePassword = (pw: unknown) =>
   !pw || String(pw).length < PW_MIN_LENGTH ? `รหัสผ่านต้องยาวอย่างน้อย ${PW_MIN_LENGTH} ตัวอักษร` : null;
 
@@ -45,6 +47,7 @@ export async function login(ctx: Ctx, username: unknown, password: unknown) {
   }
   await ctx.db.prepare('DELETE FROM counters WHERE key = ?').bind(failKey).run();
   const token = await issueToken(ctx.db, row.id, Number(row.session_version), null);
+  ctx.setCookie?.(token);
   return {
     success: true,
     token,
@@ -58,7 +61,18 @@ export async function login(ctx: Ctx, username: unknown, password: unknown) {
 export async function logout(ctx: Ctx, token: unknown) {
   const t = norm(token);
   if (t && t.length <= 100) await ctx.db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(t)).run();
+  if (ctx.cookieToken) {
+    await ctx.db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(ctx.cookieToken)).run();
+    ctx.setCookie?.(null);
+  }
   return { success: true };
+}
+
+/** ล็อกอินไว้แล้วจากหน้าเจ้าหน้าที่หรือ LINE (cookie) → คืน token ให้หน้าระบบรายงานใช้ต่อ */
+export async function cookieSession(ctx: Ctx) {
+  const s = ctx.cookieToken ? await validateSession(ctx, ctx.cookieToken) : null;
+  if (!s || s.userId === 'public') return { valid: false };
+  return { valid: true, token: ctx.cookieToken, user: userView(s) };
 }
 
 export async function checkSession(ctx: Ctx, token: unknown) {
@@ -90,6 +104,7 @@ export async function changePassword(ctx: Ctx, token: unknown, oldPassword: unkn
   await ctx.db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(String(newPassword)), s.userId).run();
   await bumpVersion(ctx, s.userId); // ออกจากระบบทุกเครื่อง
   const newTok = await issueToken(ctx.db, s.userId, Number(row.session_version) + 1, null);
+  ctx.setCookie?.(newTok);
   return { success: true, token: newTok };
 }
 
@@ -99,13 +114,15 @@ function userOut(u: any) {
   const o: any = blank(u);
   delete o.password_hash;
   delete o.session_version;
+  delete o.line_user_id;
+  o.line_linked = !!u.line_user_id;
   o.active = u.status === 'active';
   return o;
 }
 
 export async function getUsers(ctx: Ctx, token: unknown) {
   await requireRole(ctx, token, ['admin']);
-  const { results } = await ctx.db.prepare('SELECT * FROM users ORDER BY created_at').all();
+  const { results } = await ctx.db.prepare("SELECT * FROM users ORDER BY (status = 'pending') DESC, created_at").all();
   return results.map(userOut);
 }
 
@@ -156,7 +173,8 @@ export async function updateUser(ctx: Ctx, token: unknown, userId: unknown, data
     const err = validatePassword(data.password);
     if (err) return { success: false, message: err };
   }
-  if (id === admin.userId && ((data.role && data.role !== 'admin') || (data.active !== undefined && !isActive(data.active)))) {
+  const deactivating = (data.status !== undefined && data.status !== 'active') || (data.status === undefined && data.active !== undefined && !isActive(data.active));
+  if (id === admin.userId && ((data.role && data.role !== 'admin') || deactivating)) {
     return { success: false, message: 'ไม่สามารถลดสิทธิ์หรือปิดบัญชีของตนเองได้' };
   }
   const row = await ctx.db.prepare('SELECT id FROM users WHERE id = ?').bind(id).first();
@@ -173,7 +191,8 @@ export async function updateUser(ctx: Ctx, token: unknown, userId: unknown, data
   if (data.affiliation_id !== undefined) put('affiliation_id', (await affRef(ctx, data.affiliation_id)) || null);
   if (data.email !== undefined) put('email', str(data.email, 200) || null);
   if (data.phone !== undefined) put('phone', str(data.phone, 20) || null);
-  if (data.active !== undefined) put('status', isActive(data.active) ? 'active' : 'suspended');
+  if (USER_STATUSES.includes(data.status)) put('status', data.status);
+  else if (data.active !== undefined) put('status', isActive(data.active) ? 'active' : 'suspended');
   if (data.password) put('password_hash', await hashPassword(String(data.password)));
   if (sets.length) await ctx.db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();
   await bumpVersion(ctx, id); // ให้ผู้ใช้ล็อกอินใหม่เพื่อรับสิทธิ์ล่าสุด

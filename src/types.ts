@@ -17,6 +17,9 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_JWK?: string;
   SESSION_SECRET?: string;
+  LINE_CHANNEL_ID?: string;
+  LINE_CHANNEL_SECRET?: string;
+  SHEETS_SYNC_KEY?: string;
 }
 
 export type AppEnv = {

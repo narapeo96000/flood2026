@@ -1,7 +1,8 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import type { AppEnv } from '../types';
-import { enc, fromB64url, b64url, hex, randomToken, safeEqual, sha256Hex } from './util';
+import { clientIp, enc, fromB64url, b64url, hex, safeEqual, sha256Hex } from './util';
+import { type Ctx, type S, issueToken, validateSession } from '../rpc/core';
 
 export const ROLES = ['admin', 'affiliation', 'province', 'district', 'school', 'reporter'] as const;
 export type Role = (typeof ROLES)[number];
@@ -20,8 +21,7 @@ export interface Session {
   exp: number;
 }
 
-const COOKIE = 'fc_sess';
-const SESSION_TTL_SEC = 12 * 60 * 60;
+const SESSION_TTL_SEC = 24 * 60 * 60;
 const PBKDF2_ITER = 100_000; // สูงสุดที่ Workers รองรับ
 const LEGACY_V2_ITER = 1000; // PW_ITERATIONS ของ GAS เดิม
 
@@ -67,46 +67,48 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return { ok: false, legacy: false };
 }
 
-/* ---------- Session ---------- */
+/* ---------- Session ----------
+   ใช้ตาราง sessions ใน D1 ร่วมกับระบบรายงาน (/api/rpc): ล็อกอินที่หน้าใดก็ใช้ได้ทั้งสองหน้า
+   หน้าเจ้าหน้าที่ส่ง token ผ่าน cookie HttpOnly, หน้าระบบรายงานส่งเป็นอาร์กิวเมนต์ (เหมือน GAS เดิม) */
 
-export async function createSession(c: Context<AppEnv>, user: Record<string, any>): Promise<Session> {
-  const token = randomToken(32);
-  const s: Session = {
-    uid: user.id,
-    username: user.username,
-    fullname: user.fullname || user.username,
-    role: user.role,
-    province: user.province || null,
-    district: user.district || null,
-    affiliation_id: user.affiliation_id || null,
-    school_id: user.school_id || null,
-    ver: Number(user.session_version || 1),
-    exp: Date.now() + SESSION_TTL_SEC * 1000,
+export const COOKIE = 'fc_sess';
+
+export function setSessionCookie(c: Context<AppEnv>, token: string | null) {
+  if (token) setCookie(c, COOKIE, token, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: SESSION_TTL_SEC });
+  else deleteCookie(c, COOKIE, { path: '/', secure: true });
+}
+
+const toSession = (s: S): Session => ({
+  uid: s.userId, username: s.username, fullname: s.fullname, role: s.role as Role, province: s.province || null,
+  district: s.district || null, affiliation_id: s.affiliation_id || null, school_id: s.school_id || null, ver: 0, exp: 0,
+});
+
+export async function createSession(c: Context<AppEnv>, user: Record<string, any>): Promise<Session & { token: string }> {
+  const token = await issueToken(c.env.DB, user.id, Number(user.session_version || 1), null);
+  setSessionCookie(c, token);
+  return {
+    token, uid: user.id, username: user.username, fullname: user.fullname || user.username, role: user.role,
+    province: user.province || null, district: user.district || null, affiliation_id: user.affiliation_id || null,
+    school_id: user.school_id || null, ver: Number(user.session_version || 1), exp: Date.now() + SESSION_TTL_SEC * 1000,
   };
-  await c.env.KV.put('sess:' + (await sha256Hex(token)), JSON.stringify(s), { expirationTtl: SESSION_TTL_SEC });
-  setCookie(c, COOKIE, token, { httpOnly: true, secure: true, sameSite: 'Strict', path: '/', maxAge: SESSION_TTL_SEC });
-  return s;
 }
 
 export async function destroySession(c: Context<AppEnv>) {
   const token = getCookie(c, COOKIE);
-  if (token) await c.env.KV.delete('sess:' + (await sha256Hex(token)));
-  deleteCookie(c, COOKIE, { path: '/' });
+  if (token && token.length <= 100) await c.env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(token)).run();
+  setSessionCookie(c, null);
+}
+
+export function rpcCtx(c: Context<AppEnv>): Ctx {
+  return {
+    env: c.env, db: c.env.DB, origin: new URL(c.req.url).origin, ip: clientIp(c.req.raw),
+    waitUntil: (p) => c.executionCtx.waitUntil(p),
+  };
 }
 
 export async function readSession(c: Context<AppEnv>): Promise<Session | null> {
-  const token = getCookie(c, COOKIE);
-  if (!token || token.length > 100) return null;
-  const raw = await c.env.KV.get('sess:' + (await sha256Hex(token)));
-  if (!raw) return null;
-  const s = JSON.parse(raw) as Session;
-  if (s.exp < Date.now()) return null;
-  // ตรวจว่าผู้ใช้ยังใช้งานได้และยังไม่ถูกเพิกถอน session
-  const u = await c.env.DB.prepare('SELECT status, session_version, role FROM users WHERE id = ?')
-    .bind(s.uid)
-    .first<{ status: string; session_version: number; role: Role }>();
-  if (!u || u.status !== 'active' || Number(u.session_version) !== s.ver || u.role !== s.role) return null;
-  return s;
+  const s = await validateSession(rpcCtx(c), getCookie(c, COOKIE));
+  return s && s.userId !== 'public' ? toSession(s) : null;
 }
 
 /** ต้องล็อกอิน และ (ถ้าระบุ) ต้องมีบทบาทตามที่กำหนด */

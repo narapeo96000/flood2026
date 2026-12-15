@@ -370,9 +370,8 @@ function reportPlace(r: any, sc: any) {
   };
 }
 
-export async function exportCSV(ctx: Ctx, token: unknown, filters: any) {
-  const x = await exportReports(ctx, token, filters);
-  const rows: (string | number)[][] = [EXPORT_HEADERS];
+function exportRows(x: { reports: any[]; totals: Record<string, number>; schoolOf: (r: any) => any }) {
+  const rows: (string | number)[][] = [];
   x.reports.forEach((r, i) => {
     const st = norm(r.status);
     const fd = floodDuration(r.flood_start, r.flood_end);
@@ -385,6 +384,27 @@ export async function exportCSV(ctx: Ctx, token: unknown, filters: any) {
       money(x.totals[String(r.id)]), STATUS_TH[st] || 'รอดำเนินการ', safeText(r.reporter_name), pl.lat, pl.lng,
     ]);
   });
+  return rows;
+}
+
+/** ข้อมูลทั้งหมดสำหรับซิงก์ลง Google Sheets (เรียกจาก /api/sync ด้วยกุญแจลับ ไม่ผ่าน session) */
+export async function syncExport(db: D1Database) {
+  const [all, schools, damages] = await Promise.all([loadReports(db), loadSchools(db), loadDamages(db)]);
+  const reports = all.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const totals: Record<string, number> = {};
+  for (const d of damages) totals[String(d.report_id)] = (totals[String(d.report_id)] || 0) + num(d.total_price);
+  const rows = exportRows({ reports, totals, schoolOf: schoolIndex(schools) });
+  // คอลัมน์ท้าย: รหัสรายงาน (ใช้อ้างอิงกลับ) และเวลาสร้าง
+  return {
+    headers: [...EXPORT_HEADERS, 'รหัสรายงาน', 'บันทึกเมื่อ'],
+    rows: rows.map((row, i) => [...row, reports[i].id, reports[i].created_at]),
+    generated_at: new Date().toISOString(),
+  };
+}
+
+export async function exportCSV(ctx: Ctx, token: unknown, filters: any) {
+  const x = await exportReports(ctx, token, filters);
+  const rows: (string | number)[][] = [EXPORT_HEADERS, ...exportRows(x)];
   const csv = rows.map((row) => row.map((c) => (typeof c === 'number' ? String(c) : '"' + String(c).replace(/"/g, '""') + '"')).join(',')).join('\r\n');
   return '﻿' + csv + '\r\n';
 }

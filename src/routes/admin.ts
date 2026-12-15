@@ -25,9 +25,9 @@ authRoutes.post('/login', async (c) => {
   if (v.legacy) {
     await c.env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(password), u.id).run();
   }
-  const s = await createSession(c, u);
+  const { token, ...s } = await createSession(c, u);
   await audit(c.env.DB, u.id, 'login', u.id);
-  return c.json({ ok: true, user: s });
+  return c.json({ ok: true, user: s, token });
 });
 
 authRoutes.post('/logout', async (c) => {
@@ -56,9 +56,10 @@ authRoutes.post('/password', requireRole(), async (c) => {
     .bind(await hashPassword(next), s.uid)
     .run();
   await audit(c.env.DB, s.uid, 'change_password', s.uid);
+  await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.uid).run();
   const fresh = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(s.uid).first<any>();
-  await createSession(c, fresh);
-  return c.json({ ok: true });
+  const { token } = await createSession(c, fresh);
+  return c.json({ ok: true, token });
 });
 
 /* ---------- ส่วนเจ้าหน้าที่ ---------- */

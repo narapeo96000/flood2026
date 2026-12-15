@@ -1419,6 +1419,12 @@
           <i class="fas fa-sign-in-alt"></i> เข้าสู่ระบบ
         </button>
       </form>
+      <a href="/api/auth/line/start" class="btn btn-lg btn-block" style="margin-top:10px;background:#06c755;color:#fff;text-decoration:none;text-align:center;">
+        <i class="fab fa-line"></i> เข้าสู่ระบบด้วย LINE
+      </a>
+      <p class="form-hint" style="text-align:center;margin-top:10px;">
+        เจ้าหน้าที่ / สถานศึกษายังไม่มีบัญชี? <a href="/register.html">ลงทะเบียนด้วย LINE</a>
+      </p>
       <p class="form-hint" style="text-align:center;margin-top:16px;display:flex;align-items:center;justify-content:center;gap:8px;">
         สร้างโดย <b>NaRaPeO</b>
       </p>
@@ -1453,8 +1459,11 @@
           <i class="fas fa-sign-out-alt"></i> ออกจากระบบ
         </button>
         <button class="btn-logout btn-admin-login" id="btn-admin-login" onclick="showAdminLogin()">
-          <i class="fas fa-shield-alt"></i> เข้าสู่ระบบ Admin
+          <i class="fas fa-shield-alt"></i> เข้าสู่ระบบเจ้าหน้าที่
         </button>
+        <a class="btn-logout" id="btn-line-link" href="/api/auth/line/start?mode=link" style="display:none;text-decoration:none;text-align:center;">
+          <i class="fab fa-line"></i> เชื่อมบัญชี LINE
+        </a>
         <div class="sidebar-slogan">รายงานไว<br>ช่วยเหลือทัน <i class="fas fa-paper-plane"></i></div>
       </div>
     </nav>
@@ -2141,7 +2150,7 @@
       <div class="modal-body">
         <form id="user-form" onsubmit="event.preventDefault(); submitUser();">
           <div class="form-row">
-            <div class="form-group"><label>ชื่อผู้ใช้ *</label><input type="text" id="uf-username" class="form-control" required></div>
+            <div class="form-group"><label>ชื่อผู้ใช้ <span id="uf-username-hint">*</span></label><input type="text" id="uf-username" class="form-control" autocapitalize="none"></div>
             <div class="form-group"><label>รหัสผ่าน</label><input type="password" id="uf-password" class="form-control" placeholder="ใหม่ (เว้นว่างถ้าไม่เปลี่ยน)"></div>
           </div>
           <div class="form-group"><label>ชื่อ-สกุล *</label><input type="text" id="uf-fullname" class="form-control" required></div>
@@ -2150,22 +2159,35 @@
               <label>บทบาท *</label>
               <select id="uf-role" class="form-control" required>
                 <option value="reporter">ผู้รายงาน (โรงเรียน/หน่วยงาน)</option>
+                <option value="school">สถานศึกษา (เห็นรายงานของสถานศึกษาตนเอง)</option>
+                <option value="affiliation">สังกัด/เขตพื้นที่ (เห็นรายงานในสังกัด)</option>
+                <option value="district">ระดับอำเภอ (ดูอย่างเดียว)</option>
+                <option value="province">ระดับจังหวัด (ดูอย่างเดียว)</option>
                 <option value="admin">ผู้ดูแลระบบ</option>
               </select>
             </div>
             <div class="form-group">
               <label>สถานะ</label>
               <select id="uf-active" class="form-control">
-                <option value="true">ใช้งาน</option>
-                <option value="false">ระงับ</option>
+                <option value="active">ใช้งาน</option>
+                <option value="pending">รออนุมัติ</option>
+                <option value="suspended">ระงับ</option>
               </select>
             </div>
+          </div>
+          <div id="uf-request" class="form-hint" style="display:none;margin:-4px 0 12px;padding:10px 12px;border-radius:10px;background:rgba(250,204,21,.12);border:1px solid rgba(250,204,21,.4);"></div>
+          <div class="form-row">
+            <div class="form-group"><label>สังกัด</label><select id="uf-affiliation" class="form-control"><option value="">-- ไม่ระบุ --</option></select></div>
+            <div class="form-group"><label>สถานศึกษา/หน่วยงาน</label><select id="uf-school" class="form-control"><option value="">-- ไม่ระบุ --</option></select></div>
           </div>
           <div class="form-row">
             <div class="form-group"><label>จังหวัด</label><select id="uf-province" class="form-control province-select" onchange="handleProvinceChange(this,'uf-district')"></select></div>
             <div class="form-group"><label>อำเภอ</label><select id="uf-district" class="form-control"><option value="">-- เลือก --</option></select></div>
           </div>
-          <div class="form-group"><label>อีเมล</label><input type="email" id="uf-email" class="form-control"></div>
+          <div class="form-row">
+            <div class="form-group"><label>อีเมล</label><input type="email" id="uf-email" class="form-control"></div>
+            <div class="form-group"><label>โทรศัพท์</label><input type="tel" id="uf-phone" class="form-control"></div>
+          </div>
         </form>
       </div>
       <div class="modal-footer">
@@ -2362,7 +2384,7 @@ function statusBadge(status) {
 }
 
 function roleLabel(role) {
-  var map = { admin: 'ผู้ดูแลระบบ', reporter: 'ผู้รายงาน' };
+  var map = { admin: 'ผู้ดูแลระบบ', affiliation: 'สังกัด/เขตพื้นที่', province: 'ระดับจังหวัด', district: 'ระดับอำเภอ', school: 'สถานศึกษา', reporter: 'ผู้รายงาน' };
   return map[role] || escapeHtml(role);
 }
 
@@ -2500,6 +2522,21 @@ function $$(sel) { return document.querySelectorAll(sel); }
 
 // ==================== Auth ====================
 function initApp() {
+  // ล็อกอินไว้แล้วจากหน้าเจ้าหน้าที่หรือ LINE (cookie) → ใช้ session นั้นต่อ
+  callServer('cookieSession').then(function(res) {
+    if (res && res.valid) {
+      APP.token = res.token;
+      APP.user = res.user;
+      APP.isPublic = false;
+      localStorage.setItem('flood_token', res.token);
+      showAppView();
+    } else {
+      initAppWithSavedToken();
+    }
+  }).catch(initAppWithSavedToken);
+}
+
+function initAppWithSavedToken() {
   var savedToken = localStorage.getItem('flood_token');
   if (savedToken) {
     showLoading('กำลังตรวจสอบเซสชัน...');
@@ -2553,6 +2590,8 @@ function showAppView() {
   var btnAdminLogin = $('#btn-admin-login');
   if (btnLogout) btnLogout.style.display = APP.isPublic ? 'none' : '';
   if (btnAdminLogin) btnAdminLogin.style.display = APP.isPublic ? '' : 'none';
+  var btnLine = $('#btn-line-link');
+  if (btnLine) btnLine.style.display = APP.isPublic ? 'none' : '';
   updateUserInfo();
   buildSidebar();
   loadProvinces();
@@ -2561,13 +2600,15 @@ function showAppView() {
 
 function showAdminLogin() {
   Swal.fire({
-    title: '<i class="fas fa-shield-alt"></i> เข้าสู่ระบบ Admin',
+    title: '<i class="fas fa-shield-alt"></i> เข้าสู่ระบบเจ้าหน้าที่',
     html:
       '<div style="text-align:left;">' +
       '<label style="font-weight:600;margin-bottom:4px;display:block;">ชื่อผู้ใช้</label>' +
       '<input id="swal-username" class="swal2-input" placeholder="Username" style="margin:0 0 12px 0;width:100%;">' +
       '<label style="font-weight:600;margin-bottom:4px;display:block;">รหัสผ่าน</label>' +
       '<input id="swal-password" type="password" class="swal2-input" placeholder="Password" style="margin:0;width:100%;">' +
+      '<a href="/api/auth/line/start" style="display:block;margin-top:14px;padding:10px;border-radius:10px;background:#06c755;color:#fff;text-align:center;font-weight:600;text-decoration:none;"><i class="fab fa-line"></i> เข้าสู่ระบบด้วย LINE</a>' +
+      '<p style="margin:8px 0 0;font-size:13px;text-align:center;">ยังไม่มีบัญชี? <a href="/register.html">ลงทะเบียนเจ้าหน้าที่ / สถานศึกษา</a></p>' +
       '</div>',
     showCancelButton: true,
     confirmButtonText: '<i class="fas fa-sign-in-alt"></i> เข้าสู่ระบบ',
@@ -3385,7 +3426,10 @@ function handleNotifClick(notifId, relatedId) {
     updateNotifBadge();
     renderNotifDropdown();
   }).catch(function() {});
-  if (relatedId) {
+  var nn = (APP.notifications || []).filter(function(x) { return x.id === notifId; })[0];
+  if (nn && nn.type === 'new_user') {
+    showView('users');   // คำขอลงทะเบียนใหม่ → ไปหน้าจัดการผู้ใช้
+  } else if (relatedId) {
     APP.editingReport = relatedId;
     showView('report-form');
   }
@@ -4566,6 +4610,9 @@ function getExportFilters() {
 function loadUsers() {
   if (APP.user.role !== 'admin') return;
   showLoading('กำลังโหลด...');
+  if (!APP.affiliations) {
+    callServer('getAffiliations', APP.token).then(function(list) { APP.affiliations = list || []; }).catch(function() {});
+  }
   callServer('getUsers', APP.token).then(function(data) {
     Swal.close();
     renderUsersTable(data || []);
@@ -4581,12 +4628,12 @@ function renderUsersTable(users) {
   tbody.innerHTML = users.map(function(u, i) {
     return '<tr>' +
       '<td>' + (i + 1) + '</td>' +
-      '<td><b>' + escapeHtml(u.username) + '</b></td>' +
+      '<td><b>' + escapeHtml(u.username || '-') + '</b>' + (u.line_linked ? ' <span style="background:#06c755;color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;">LINE</span>' : '') + '</td>' +
       '<td>' + escapeHtml(u.fullname) + '</td>' +
       '<td>' + roleLabel(u.role) + '</td>' +
       '<td>' + escapeHtml(u.province || '-') + '</td>' +
       '<td>' + escapeHtml(u.district || '-') + '</td>' +
-      '<td>' + (String(u.active) === 'true' ? '<span class="text-success">✓</span>' : '<span class="text-danger">✗</span>') + '</td>' +
+      '<td>' + (u.status === 'pending' ? '<span style="color:#facc15;font-weight:600;">รออนุมัติ</span>' : String(u.active) === 'true' ? '<span class="text-success">✓</span>' : '<span class="text-danger">✗</span>') + '</td>' +
       '<td class="actions">' +
         '<button class="btn btn-sm btn-primary" onclick="showUserModal(' + jsArg(u.id) + ')" aria-label="แก้ไข"><i class="fas fa-edit"></i></button> ' +
         (String(u.id) !== String(APP.user.id) ? '<button class="btn btn-sm btn-danger" onclick="deleteUserAction(' + jsArg(u.id) + ', ' + jsArg(u.username) + ')" aria-label="ลบ"><i class="fas fa-trash"></i></button>' : '') +
@@ -4600,6 +4647,10 @@ function showUserModal(userId) {
   var form = $('#user-form');
   form.reset();
   populateProvinceSelects();
+  fillUserRefSelects();
+  $('#uf-request').style.display = 'none';
+  $('#uf-username').readOnly = !!userId;
+  $('#uf-username-hint').textContent = userId ? '(แก้ไม่ได้)' : '*';
 
   if (userId) {
     $('#modal-user-title').textContent = 'แก้ไขผู้ใช้';
@@ -4609,20 +4660,41 @@ function showUserModal(userId) {
       Swal.close();
       var u = users.filter(function(x) { return x.id === userId; })[0];
       if (u) {
-        $('#uf-username').value = u.username;
+        $('#uf-username').value = u.username || (u.line_linked ? '(เข้าสู่ระบบด้วย LINE)' : '');
         $('#uf-fullname').value = u.fullname;
         $('#uf-role').value = u.role;
         $('#uf-province').value = u.province || '';
         if (u.province) handleProvinceChange($('#uf-province'), 'uf-district');
         setTimeout(function() { $('#uf-district').value = u.district || ''; }, 100);
         $('#uf-email').value = u.email || '';
-        $('#uf-active').value = String(u.active);
+        $('#uf-active').value = u.status || (String(u.active) === 'true' ? 'active' : 'suspended');
+        $('#uf-affiliation').value = u.affiliation_id || '';
+        $('#uf-school').value = u.school_id || '';
+        $('#uf-phone').value = u.phone || '';
+        if (u.request_note) {
+          $('#uf-request').innerHTML = '<b>คำขอลงทะเบียน:</b> ' + escapeHtml(u.request_note);
+          $('#uf-request').style.display = '';
+        }
       }
     }).catch(function() { Swal.close(); toast('error', 'โหลดข้อมูลไม่สำเร็จ'); });
   } else {
     $('#modal-user-title').textContent = 'เพิ่มผู้ใช้';
     form.dataset.userId = '';
   }
+}
+
+// ตัวเลือกสังกัด/สถานศึกษาในฟอร์มผู้ใช้
+function fillUserRefSelects() {
+  var sc = '<option value="">-- ไม่ระบุ --</option>';
+  (APP.schools || []).forEach(function(x) {
+    sc += '<option value="' + escapeHtml(x.id) + '">' + escapeHtml(x.name) + (x.school_code ? ' (' + escapeHtml(x.school_code) + ')' : '') + '</option>';
+  });
+  $('#uf-school').innerHTML = sc;
+  var aff = '<option value="">-- ไม่ระบุ --</option>';
+  (APP.affiliations || []).forEach(function(a) {
+    aff += '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(a.short_name || a.id) + ' — ' + escapeHtml(a.name) + '</option>';
+  });
+  $('#uf-affiliation').innerHTML = aff;
 }
 
 function closeUserModal() { $('#modal-user').classList.remove('show'); }
@@ -4637,12 +4709,17 @@ function submitUser() {
     province: $('#uf-province').value,
     district: $('#uf-district').value,
     email: $('#uf-email').value.trim(),
-    active: $('#uf-active').value
+    phone: $('#uf-phone').value.trim(),
+    affiliation_id: $('#uf-affiliation').value,
+    school_id: $('#uf-school').value,
+    status: $('#uf-active').value,
+    active: $('#uf-active').value === 'active'
   };
+  if (userId) delete data.username;
   var pw = $('#uf-password').value;
   if (pw) data.password = pw;
 
-  if (!data.username || !data.fullname || !data.role) {
+  if ((!userId && !data.username) || !data.fullname || !data.role) {
     toast('warning', 'กรุณากรอกข้อมูลให้ครบ');
     return;
   }
@@ -4937,6 +5014,16 @@ function deleteDistrictAction(distId, distName, provId, provName) {
 
 // ==================== Init on load ====================
 document.addEventListener('DOMContentLoaded', initApp);
+document.addEventListener('DOMContentLoaded', function() {
+  var p = new URLSearchParams(location.search).get('line');
+  var LINE_MSG = { linked: ['success', 'เชื่อมบัญชี LINE แล้ว ครั้งต่อไปเข้าสู่ระบบด้วย LINE ได้'],
+                   already_linked: ['error', 'บัญชี LINE นี้ผูกกับผู้ใช้อื่นอยู่แล้ว'],
+                   login_required: ['warning', 'กรุณาเข้าสู่ระบบก่อนเชื่อมบัญชี LINE'] };
+  if (p && LINE_MSG[p]) {
+    setTimeout(function() { toast(LINE_MSG[p][0], LINE_MSG[p][1]); }, 1200);
+    history.replaceState(null, '', location.pathname);
+  }
+});
 </script>
 </body>
 </html>

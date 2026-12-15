@@ -36,6 +36,7 @@ async function onLogin(e) {
   try {
     const r = await api('/auth/login', { method: 'POST', body: { username: f.username.value, password: f.password.value } });
     f.reset();
+    if (r.token) localStorage.setItem('flood_token', r.token); // ใช้ต่อในหน้าระบบรายงาน (/report)
     await start(r.user);
   } catch (err) {
     $('#login-err').textContent = err.message;
@@ -274,7 +275,12 @@ async function main() {
   $('#hotline-district-sel').innerHTML += districts.map((d) => `<option>${esc(d)}</option>`).join('');
 
   $('#login-form').onsubmit = onLogin;
-  $('#logout').onclick = async () => { await api('/auth/logout', { method: 'POST', body: {} }).catch(() => {}); clearInterval(poll); showLogin(); };
+  $('#logout').onclick = async () => {
+    await api('/auth/logout', { method: 'POST', body: {} }).catch(() => {});
+    localStorage.removeItem('flood_token');
+    clearInterval(poll);
+    showLogin();
+  };
   $$('.tabs button').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
   $('#sos-filter').onchange = loadSOS;
   $('#sos-reload').onclick = loadSOS;
@@ -286,7 +292,12 @@ async function main() {
   $('#refresh-now').onclick = async () => { const r = await api('/admin/refresh', { method: 'POST', body: {} }); alert(JSON.stringify(r)); loadOverview(); };
   $('#pw-form').onsubmit = async (e) => {
     e.preventDefault();
-    try { await api('/auth/password', { method: 'POST', body: { old_password: e.target.old_password.value, new_password: e.target.new_password.value } }); e.target.reset(); alert('เปลี่ยนรหัสผ่านแล้ว'); }
+    try {
+      const r = await api('/auth/password', { method: 'POST', body: { old_password: e.target.old_password.value, new_password: e.target.new_password.value } });
+      if (r.token) localStorage.setItem('flood_token', r.token);
+      e.target.reset();
+      alert('เปลี่ยนรหัสผ่านแล้ว');
+    }
     catch (err) { alert(err.message); }
   };
 

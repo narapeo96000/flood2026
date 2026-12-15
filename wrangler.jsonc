@@ -29,6 +29,8 @@
     "PUSH_SUBJECT": "https://flood2026.narapeo96000.workers.dev",
     "MAP_CENTER": "6.4255,101.8253",
     "RISK_CM": "30",
-    "SEVERE_CM": "60"
+    "SEVERE_CM": "60",
+    // LINE Login: ใส่ Channel ID ที่นี่ และตั้ง secret LINE_CHANNEL_SECRET (ว่าง = ปิดการใช้งาน)
+    "LINE_CHANNEL_ID": ""
   }
 }

@@ -2,7 +2,9 @@
    ชื่อฟังก์ชันและลำดับอาร์กิวเมนต์ตรงกับ google.script.run ของระบบเดิม */
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
+import { getCookie } from 'hono/cookie';
 import { clientIp } from '../lib/util';
+import { COOKIE, setSessionCookie } from '../lib/auth';
 import { type Ctx, RpcError } from './core';
 import * as users from './users';
 import * as reports from './reports';
@@ -12,7 +14,7 @@ type Fn = (ctx: Ctx, ...args: any[]) => Promise<unknown>;
 
 const FUNCTIONS: Record<string, Fn> = {
   // auth / ผู้ใช้
-  login: users.login, logout: users.logout, checkSession: users.checkSession, getPublicToken: users.getPublicToken,
+  login: users.login, logout: users.logout, cookieSession: users.cookieSession, checkSession: users.checkSession, getPublicToken: users.getPublicToken,
   changePassword: users.changePassword, getUsers: users.getUsers, addUser: users.addUser, updateUser: users.updateUser,
   deleteUser: users.deleteUser,
   // ทะเบียน
@@ -53,6 +55,8 @@ rpc.post('/:fn', async (c) => {
     origin: new URL(c.req.url).origin,
     ip: clientIp(c.req.raw),
     waitUntil: (p) => c.executionCtx.waitUntil(p),
+    cookieToken: getCookie(c, COOKIE) || undefined,
+    setCookie: (t) => setSessionCookie(c, t),
   };
   try {
     const result = await fn(ctx, ...args);

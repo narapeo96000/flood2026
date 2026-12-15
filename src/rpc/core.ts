@@ -2,7 +2,7 @@
    - ทุกฟังก์ชันรับ token เป็นอาร์กิวเมนต์แรก เหมือน google.script.run เดิม
    - error ใช้รหัสเดิม: SESSION_EXPIRED, ACCESS_DENIED, REPORT_LOCKED, NOT_FOUND, INVALID_REPORT */
 import type { Env } from '../types';
-import { ROLES, type Role } from '../lib/auth';
+
 import { randomToken, sha256Hex } from '../lib/util';
 
 export class RpcError extends Error {}
@@ -27,6 +27,9 @@ export interface Ctx {
   origin: string;
   ip: string;
   waitUntil: (p: Promise<unknown>) => void;
+  /** token จาก cookie (ใช้ร่วมกับหน้าเจ้าหน้าที่) และตัวตั้ง cookie — มีเฉพาะเมื่อเรียกผ่าน HTTP */
+  cookieToken?: string;
+  setCookie?: (token: string | null) => void;
 }
 
 /* ---------------- ค่าคงที่ (ตรงกับ GAS) ---------------- */
@@ -45,7 +48,8 @@ export const TEACHING_PLACE_TYPES = ['โรงเรียน', 'ศพด.'];
 export const SCHOOL_STATUS_VALUES = ['เรียนปกติ', 'หยุดทำการสอน', 'เรียนออนไลน์'];
 export const WORSHIP_STATUS_VALUES = ['สามารถปฏิบัติศาสนกิจได้', 'ไม่สามารถปฏิบัติศาสนกิจได้'];
 export const REPORT_STATUSES = ['pending', 'approved', 'rejected'];
-export const ALLOWED_ROLES: readonly string[] = ROLES;
+export const ALLOWED_ROLES: readonly string[] = ['admin', 'affiliation', 'province', 'district', 'school', 'reporter'];
+export type Role = 'admin' | 'affiliation' | 'province' | 'district' | 'school' | 'reporter';
 
 /* ---------------- helpers ---------------- */
 export const norm = (v: unknown) => String(v == null ? '' : v).trim();
