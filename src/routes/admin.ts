@@ -248,6 +248,18 @@ adminRoutes.put('/settings/auto_alerts', ADMIN_ONLY, async (c) => {
   return c.json({ ok: true, value: v });
 });
 
+/** การ์ดเกี่ยวกับระบบ/ติดต่อ/สนับสนุน (หน้าตั้งค่าของผู้ใช้) */
+adminRoutes.put('/settings/about', ADMIN_ONLY, async (c) => {
+  const b = await c.req.json<any>().catch(() => ({}));
+  const { sanitizeAbout } = await import('../lib/about');
+  const v = sanitizeAbout(b);
+  await c.env.DB.prepare("INSERT INTO settings (key, value) VALUES ('about', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .bind(JSON.stringify(v))
+    .run();
+  await audit(c.env.DB, c.get('session').uid, 'setting', 'about');
+  return c.json({ ok: true, about: v });
+});
+
 adminRoutes.post('/refresh', ADMIN_ONLY, async (c) => c.json(await refreshSources(c.env)));
 
 /** ส่งแจ้งเตือนทดสอบถึงเครื่องของผู้ใช้คนนี้เท่านั้น */

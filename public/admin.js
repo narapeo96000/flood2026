@@ -320,10 +320,34 @@ async function loadOverview() {
       ${o.push_jobs.map((j) => `<tr><td>${esc(thTime(j.created_at))}</td><td>${esc(j.kind)}</td><td>${esc(j.status)}</td><td>${j.sent}</td><td>${j.failed}</td><td>${j.removed}</td></tr>`).join('') || '<tr><td colspan="6">-</td></tr>'}
       </table>`;
     $('#auto-alerts').checked = o.settings.auto_alerts !== 'off';
+    fillAbout(o.settings.about);
   } catch (e) {
     $('#overview').textContent = e.message;
   }
   renderStaffPush();
+}
+
+/* ---------- การ์ดเกี่ยวกับระบบ ---------- */
+async function fillAbout(raw) {
+  let a = null;
+  try { a = raw ? JSON.parse(raw) : null; } catch {}
+  if (!a) { try { a = (await fetch('/api/config').then((r) => r.json())).about; } catch {} }
+  if (!a) return;
+  const f = $('#about-form');
+  for (const k of ['org', 'contact_text', 'contact_label', 'contact_url', 'support_text', 'support_label', 'support_url', 'source_url']) f.elements[k].value = a[k] || '';
+  f.elements.support_on.checked = a.support_on !== false;
+}
+async function saveAbout(e) {
+  e.preventDefault();
+  const f = e.target, body = {};
+  for (const k of ['org', 'contact_text', 'contact_label', 'contact_url', 'support_text', 'support_label', 'support_url', 'source_url']) body[k] = f.elements[k].value;
+  body.support_on = f.elements.support_on.checked;
+  try {
+    const r = await api('/admin/settings/about', { method: 'PUT', body });
+    fillAbout(JSON.stringify(r.about));
+    const dropped = ['contact_url', 'support_url', 'source_url'].filter((k) => body[k].trim() && !r.about[k]);
+    $('#about-saved').textContent = '✓ บันทึกแล้ว ' + new Date().toLocaleTimeString('th-TH') + (dropped.length ? ' · ลิงก์บางช่องไม่ถูกต้องจึงไม่บันทึก' : '');
+  } catch (err) { alert(err.message); }
 }
 
 function b64ToBytes(s) {
@@ -386,6 +410,7 @@ async function main() {
   $('#hotline-form').onsubmit = onHotline;
   $('#staff-push-on').onclick = staffPushOn;
   $('#push-test').onclick = async () => { try { await api('/admin/push/test', { method: 'POST', body: {} }); alert('ส่งแล้ว ตรวจดูการแจ้งเตือนบนเครื่องนี้'); } catch (e) { alert(e.message); } };
+  $('#about-form').onsubmit = saveAbout;
   $('#auto-alerts').onchange = async (e) => { await api('/admin/settings/auto_alerts', { method: 'PUT', body: { value: e.target.checked ? 'on' : 'off' } }); };
   $('#refresh-now').onclick = async () => { const r = await api('/admin/refresh', { method: 'POST', body: {} }); alert(JSON.stringify(r)); loadOverview(); };
   $('#pw-form').onsubmit = async (e) => {

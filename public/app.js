@@ -577,6 +577,41 @@ function startClock() {
   setTimeout(() => { tickClock(); setInterval(tickClock, 1000); }, 1000 - (Date.now() % 1000));
 }
 
+/* ---------------- เกี่ยวกับระบบ · ติดต่อ · สนับสนุน (หน้าตั้งค่า) ---------------- */
+const textHtml = (t) => esc(t).replace(/\n/g, '<br>');
+function linkLabel(url, label, fallback) {
+  if (label) return label;
+  if (/^tel:/i.test(url)) return '📞 โทร ' + url.slice(4);
+  if (/^mailto:/i.test(url)) return '✉️ ' + url.slice(7);
+  if (/line\.me|lin\.ee/i.test(url)) return '💬 LINE';
+  return fallback;
+}
+function setLink(el, url, label, fallback) {
+  if (!el) return;
+  el.hidden = !url;
+  if (!url) return;
+  el.href = url;
+  el.textContent = linkLabel(url, label, fallback);
+  if (/^(tel|mailto):/i.test(url)) { el.removeAttribute('target'); } else { el.target = '_blank'; }
+}
+function renderAbout() {
+  const a = state.config?.about;
+  if (!a || !$('#about-card')) return;
+  $('#about-org').textContent = a.org || 'สำนักงานศึกษาธิการจังหวัดนราธิวาส';
+  $('#about-contact').innerHTML = textHtml(a.contact_text || '');
+  setLink($('#about-contact-btn'), a.contact_url, a.contact_label, 'ติดต่อเรา');
+  $('#about-support').hidden = !a.support_on;
+  $('#about-support-text').innerHTML = textHtml(a.support_text || '');
+  setLink($('#about-support-btn'), a.support_url, a.support_label, 'ดูรายละเอียดการสนับสนุน');
+  $('#about-src').innerHTML = a.source_url ? `<a href="${esc(a.source_url)}" target="_blank" rel="noopener">ซอร์สโค้ด</a> · ` : '';
+}
+async function renderVersion() {
+  let v = '';
+  try { v = (await caches.keys()).map((k) => (k.match(/fc-v\d+/) || [])[0]).find(Boolean) || ''; } catch { /* ไม่มี cache API */ }
+  if (!v) { try { v = ((await (await fetch('/sw.js')).text()).match(/fc-v\d+/) || [])[0] || ''; } catch {} }
+  $('#about-ver').textContent = v ? 'รุ่น ' + v.replace('fc-', '') + ' · ' : '';
+}
+
 function netStatus() {
   $('#net').hidden = navigator.onLine;
   if (navigator.onLine) { flushOutbox(); }
@@ -613,6 +648,8 @@ async function main() {
   initInfo();
   initSettings();
   startClock();
+  renderAbout();
+  renderVersion();
   route();
   netStatus();
   renderOutbox();

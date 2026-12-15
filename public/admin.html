@@ -169,6 +169,24 @@
           <button type="button" id="refresh-now" class="btn small ghost">ดึงเรดาร์ตอนนี้</button>
         </div>
       </div>
+      <form id="about-form" class="card" data-role="admin">
+        <h2>การ์ด "เกี่ยวกับระบบ · ติดต่อ · สนับสนุน" <small class="muted">(แสดงท้ายหน้าตั้งค่าของผู้ใช้)</small></h2>
+        <label>หน่วยงานผู้พัฒนา/ดูแล <input name="org" maxlength="120"></label>
+        <label>ข้อความติดต่อ / แจ้งปัญหา <textarea name="contact_text" rows="3" maxlength="600"></textarea></label>
+        <div class="row gap wrap">
+          <label>ลิงก์ติดต่อ <input name="contact_url" maxlength="500" placeholder="https://lin.ee/… หรือ mailto:… หรือ tel:…"></label>
+          <label>ข้อความบนปุ่ม <input name="contact_label" maxlength="40" placeholder="เว้นว่าง = ตั้งให้อัตโนมัติ"></label>
+        </div>
+        <label class="row"><input type="checkbox" name="support_on"> แสดงส่วน "สนับสนุนการพัฒนาระบบ"</label>
+        <label>ข้อความสนับสนุน <textarea name="support_text" rows="3" maxlength="800"></textarea></label>
+        <div class="row gap wrap">
+          <label>ลิงก์รายละเอียดการสนับสนุน <input name="support_url" maxlength="500" placeholder="https://…"></label>
+          <label>ข้อความบนปุ่ม <input name="support_label" maxlength="40"></label>
+        </div>
+        <label>ลิงก์ซอร์สโค้ด (ถ้าเปิดเผย) <input name="source_url" maxlength="500" placeholder="https://github.com/…"></label>
+        <p class="muted">รับเฉพาะลิงก์ https:, mailto:, tel: · ถ้าเปิดรับเงินสนับสนุน ให้ใช้บัญชี/ช่องทางของหน่วยงานตามระเบียบ ไม่ใช้บัญชีส่วนบุคคล</p>
+        <div class="row gap"><button class="btn" type="submit">บันทึก</button><span id="about-saved" class="muted"></span></div>
+      </form>
       <form id="pw-form" class="card">
         <h2>เปลี่ยนรหัสผ่าน</h2>
         <label>รหัสผ่านเดิม <input name="old_password" type="password" autocomplete="current-password" required></label>

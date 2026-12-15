@@ -6,6 +6,7 @@ import { clientIp, newId, num, rateLimit, sha256Hex, str } from '../lib/util';
 import { readSession } from '../lib/auth';
 import { DISTRICT_CENTERS, type RainStation, type WaterStation } from '../lib/sources';
 import { publicFloodSummary } from '../rpc/dash';
+import { readAbout } from '../lib/about';
 
 const pub = new Hono<AppEnv>();
 
@@ -17,9 +18,11 @@ function mapAlert(a: any) {
   return { ...a, districts: JSON.parse(a.districts || '[]') };
 }
 
-pub.get('/config', (c) => {
+pub.get('/config', async (c) => {
   const [lat, lng] = c.env.MAP_CENTER.split(',').map(Number);
+  const about = await readAbout(c.env.DB).catch(() => null);
   return c.json({
+    about,
     appName: c.env.APP_NAME,
     province: c.env.DEFAULT_PROVINCE,
     mapCenter: { lat, lng },

@@ -186,3 +186,17 @@ dialog h2 { margin-top: 0; }
 .lc-dot { width: 8px; height: 8px; border-radius: 50%; background: #e53935; box-shadow: 0 0 0 0 rgba(229,57,53,.6); animation: lcPulse 2s infinite; }
 @keyframes lcPulse { 0% { box-shadow: 0 0 0 0 rgba(229,57,53,.55); } 70% { box-shadow: 0 0 0 7px rgba(229,57,53,0); } 100% { box-shadow: 0 0 0 0 rgba(229,57,53,0); } }
 @media (prefers-reduced-motion: reduce) { .lc-dot { animation: none; } }
+
+/* ---------- เกี่ยวกับระบบ ---------- */
+.about-card { padding: 14px 16px; }
+.about-head { display: flex; gap: 12px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.about-head img { border-radius: 12px; flex: none; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+.about-head div { display: flex; flex-direction: column; gap: 2px; font-size: .88rem; }
+.about-head b { font-size: 1rem; color: var(--blue); }
+.about-sec { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.about-sec h3 { margin: 0 0 6px; font-size: .95rem; }
+.about-text { margin: 0 0 8px; font-size: .88rem; line-height: 1.55; color: var(--text); }
+.about-text:empty { display: none; }
+#about-support { background: linear-gradient(135deg, #eef6ff, #ecfdf5); margin: 0 -16px; padding: 12px 16px; }
+.about-foot { margin: 10px 0 0; font-size: .78rem; }
+.about-card [hidden] { display: none !important; }
