@@ -1,0 +1,223 @@
+import { Hono } from 'hono';
+import type { AppEnv } from '../types';
+import { audit, createSession, destroySession, hashPassword, readSession, requireRole, STAFF_ROLES, verifyPassword } from '../lib/auth';
+import { enqueuePush, processPushJobs } from '../lib/push';
+import { refreshSources } from '../lib/sources';
+import { clientIp, newId, num, rateLimit, sha256Hex, str } from '../lib/util';
+
+/* ---------- เข้าสู่ระบบ ---------- */
+export const authRoutes = new Hono<AppEnv>();
+
+authRoutes.post('/login', async (c) => {
+  const b = await c.req.json<any>().catch(() => ({}));
+  const username = str(b.username, 64).toLowerCase();
+  const password = String(b.password ?? '');
+  const ipKey = (await sha256Hex(clientIp(c.req.raw))).slice(0, 16);
+  if (!(await rateLimit(c.env.KV, 'login:' + ipKey, 20, 900)) || !(await rateLimit(c.env.KV, 'loginu:' + username, 10, 900))) {
+    return c.json({ error: 'locked', message: 'พยายามเข้าสู่ระบบหลายครั้งเกินไป กรุณารอ 15 นาที' }, 429);
+  }
+  const u = await c.env.DB.prepare('SELECT * FROM users WHERE lower(username) = ?').bind(username).first<any>();
+  const v = u ? await verifyPassword(password, u.password_hash) : { ok: false, legacy: false };
+  if (!u || !v.ok) return c.json({ error: 'invalid', message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' }, 401);
+  if (u.status !== 'active') {
+    return c.json({ error: 'inactive', message: u.status === 'pending' ? 'บัญชีรอการอนุมัติ' : 'บัญชีถูกระงับ' }, 403);
+  }
+  if (v.legacy) {
+    await c.env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(password), u.id).run();
+  }
+  const s = await createSession(c, u);
+  await audit(c.env.DB, u.id, 'login', u.id);
+  return c.json({ ok: true, user: s });
+});
+
+authRoutes.post('/logout', async (c) => {
+  await destroySession(c);
+  return c.json({ ok: true });
+});
+
+authRoutes.get('/me', async (c) => {
+  const s = await readSession(c);
+  return s ? c.json({ user: s }) : c.json({ user: null }, 401);
+});
+
+authRoutes.post('/password', requireRole(), async (c) => {
+  const s = c.get('session');
+  const b = await c.req.json<any>().catch(() => ({}));
+  const next = String(b.new_password ?? '');
+  if (next.length < 10) return c.json({ error: 'weak', message: 'รหัสผ่านใหม่ต้องยาวอย่างน้อย 10 ตัวอักษร' }, 400);
+  const u = await c.env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(s.uid).first<any>();
+  if (!u || !(await verifyPassword(String(b.old_password ?? ''), u.password_hash)).ok) {
+    return c.json({ error: 'invalid', message: 'รหัสผ่านเดิมไม่ถูกต้อง' }, 400);
+  }
+  // เปลี่ยนรหัสแล้วเพิกถอน session อื่นทั้งหมด
+  await c.env.DB.prepare(
+    "UPDATE users SET password_hash = ?, session_version = session_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?"
+  )
+    .bind(await hashPassword(next), s.uid)
+    .run();
+  await audit(c.env.DB, s.uid, 'change_password', s.uid);
+  const fresh = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(s.uid).first<any>();
+  await createSession(c, fresh);
+  return c.json({ ok: true });
+});
+
+/* ---------- ส่วนเจ้าหน้าที่ ---------- */
+export const adminRoutes = new Hono<AppEnv>();
+adminRoutes.use('*', requireRole(STAFF_ROLES));
+
+const ADMIN_ONLY = requireRole(['admin']);
+const CAN_ALERT = requireRole(['admin', 'province']);
+
+/* SOS */
+adminRoutes.get('/sos', async (c) => {
+  const s = c.get('session');
+  const status = c.req.query('status') || 'open';
+  const where =
+    status === 'open' ? "status IN ('new','acknowledged')" : status === 'all' ? '1=1' : 'status = ?';
+  const binds: unknown[] = status === 'open' || status === 'all' ? [] : [status];
+  let sql = `SELECT * FROM sos_requests WHERE ${where}`;
+  if (s.role === 'district' && s.district) {
+    sql += ' AND (district = ? OR district IS NULL)';
+    binds.push(s.district);
+  }
+  sql += ' ORDER BY created_at DESC LIMIT 300';
+  const { results } = await c.env.DB.prepare(sql).bind(...binds).all<any>();
+  return c.json({
+    sos: results.map(({ ip_hash, ...r }) => ({ ...r, needs: JSON.parse(r.needs || '[]') })),
+  });
+});
+
+adminRoutes.patch('/sos/:id', async (c) => {
+  const s = c.get('session');
+  const b = await c.req.json<any>().catch(() => ({}));
+  const status = str(b.status, 20);
+  if (!['new', 'acknowledged', 'resolved', 'invalid'].includes(status)) return c.json({ error: 'invalid_status' }, 400);
+  const id = c.req.param('id');
+  await c.env.DB.prepare(
+    "UPDATE sos_requests SET status = ?, handled_by = ?, handled_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?"
+  )
+    .bind(status, s.fullname, id)
+    .run();
+  await audit(c.env.DB, s.uid, 'sos_status', id, { status, note: str(b.note, 300) });
+  return c.json({ ok: true });
+});
+
+/* ประกาศเตือนภัย */
+adminRoutes.get('/alerts', async (c) => {
+  const { results } = await c.env.DB.prepare('SELECT * FROM alerts ORDER BY created_at DESC LIMIT 100').all<any>();
+  return c.json({ alerts: results.map((a) => ({ ...a, districts: JSON.parse(a.districts || '[]') })) });
+});
+
+adminRoutes.post('/alerts', CAN_ALERT, async (c) => {
+  const s = c.get('session');
+  const b = await c.req.json<any>().catch(() => ({}));
+  const level = str(b.level, 20);
+  const title = str(b.title, 120);
+  const message = str(b.message, 1000);
+  if (!['info', 'watch', 'warning', 'severe'].includes(level) || !title) {
+    return c.json({ error: 'invalid', message: 'กรุณาระบุระดับและหัวข้อ' }, 400);
+  }
+  const { results: ds } = await c.env.DB.prepare('SELECT name FROM districts').all<{ name: string }>();
+  const valid = new Set(ds.map((d) => d.name));
+  const districts: string[] = Array.isArray(b.districts) ? b.districts.map(String).filter((d: string) => valid.has(d)) : [];
+  const hours = num(b.expires_hours, 1, 24 * 14) ?? 24;
+  const id = newId('al_');
+  const push = b.push !== false;
+  await c.env.DB.prepare(
+    `INSERT INTO alerts (id, level, title, message, districts, source, created_by, expires_at, pushed_at)
+     VALUES (?, ?, ?, ?, ?, 'admin', ?, ?, ?)`
+  )
+    .bind(id, level, title, message, JSON.stringify(districts), s.uid, new Date(Date.now() + hours * 3600e3).toISOString(),
+      push ? new Date().toISOString() : null)
+    .run();
+  if (push) {
+    await enqueuePush(c.env, 'alert', { title, body: message || title, url: '/#home', tag: id, level }, districts);
+    c.executionCtx.waitUntil(processPushJobs(c.env));
+  }
+  await audit(c.env.DB, s.uid, 'alert_create', id, { level, title, districts, push });
+  return c.json({ ok: true, id });
+});
+
+adminRoutes.post('/alerts/:id/expire', CAN_ALERT, async (c) => {
+  const id = c.req.param('id');
+  await c.env.DB.prepare("UPDATE alerts SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").bind(id).run();
+  await audit(c.env.DB, c.get('session').uid, 'alert_expire', id);
+  return c.json({ ok: true });
+});
+
+/* สายด่วน */
+adminRoutes.get('/hotlines', async (c) => {
+  const { results } = await c.env.DB.prepare('SELECT * FROM hotlines ORDER BY sort_order, name').all();
+  return c.json({ hotlines: results });
+});
+
+adminRoutes.post('/hotlines', ADMIN_ONLY, async (c) => {
+  const b = await c.req.json<any>().catch(() => ({}));
+  const name = str(b.name, 120);
+  const phone = str(b.phone, 30);
+  if (!name || !/^[0-9+\-\s]{3,30}$/.test(phone)) return c.json({ error: 'invalid', message: 'กรอกชื่อและเบอร์ให้ถูกต้อง' }, 400);
+  const id = str(b.id, 40) || newId('h_');
+  await c.env.DB.prepare(
+    `INSERT INTO hotlines (id, name, phone, district, category, sort_order, active) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET name = excluded.name, phone = excluded.phone, district = excluded.district,
+       category = excluded.category, sort_order = excluded.sort_order, active = excluded.active`
+  )
+    .bind(id, name, phone, str(b.district, 60) || null, str(b.category, 60) || null, num(b.sort_order) ?? 50, b.active === false ? 0 : 1)
+    .run();
+  await audit(c.env.DB, c.get('session').uid, 'hotline_save', id, { name, phone });
+  return c.json({ ok: true, id });
+});
+
+adminRoutes.delete('/hotlines/:id', ADMIN_ONLY, async (c) => {
+  const id = c.req.param('id');
+  await c.env.DB.prepare('DELETE FROM hotlines WHERE id = ?').bind(id).run();
+  await audit(c.env.DB, c.get('session').uid, 'hotline_delete', id);
+  return c.json({ ok: true });
+});
+
+/* ตั้งค่า + สถิติ */
+adminRoutes.get('/overview', async (c) => {
+  const [subs, sosOpen, jobs, settings, last] = await Promise.all([
+    c.env.DB.prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN user_id IS NOT NULL THEN 1 ELSE 0 END) AS staff FROM push_subscriptions').first(),
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM sos_requests WHERE status IN ('new','acknowledged')").first(),
+    c.env.DB.prepare('SELECT id, kind, status, sent, failed, removed, created_at, finished_at FROM push_jobs ORDER BY created_at DESC LIMIT 10').all(),
+    c.env.DB.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>(),
+    c.env.DB.prepare("SELECT value FROM cache WHERE key = 'data:last_refresh'").first<{ value: string }>(),
+  ]);
+  return c.json({
+    subscriptions: subs,
+    sos_open: (sosOpen as any)?.n ?? 0,
+    push_jobs: jobs.results,
+    settings: Object.fromEntries(settings.results.map((r) => [r.key, r.value])),
+    last_refresh: last ? JSON.parse(last.value) : null,
+  });
+});
+
+adminRoutes.put('/settings/auto_alerts', ADMIN_ONLY, async (c) => {
+  const b = await c.req.json<any>().catch(() => ({}));
+  const v = b.value === 'off' ? 'off' : 'on';
+  await c.env.DB.prepare("INSERT INTO settings (key, value) VALUES ('auto_alerts', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .bind(v)
+    .run();
+  await audit(c.env.DB, c.get('session').uid, 'setting', 'auto_alerts', v);
+  return c.json({ ok: true, value: v });
+});
+
+adminRoutes.post('/refresh', ADMIN_ONLY, async (c) => c.json(await refreshSources(c.env)));
+
+/** ส่งแจ้งเตือนทดสอบถึงเครื่องของผู้ใช้คนนี้เท่านั้น */
+adminRoutes.post('/push/test', async (c) => {
+  const s = c.get('session');
+  const { results } = await c.env.DB.prepare('SELECT * FROM push_subscriptions WHERE user_id = ?').bind(s.uid).all<any>();
+  if (!results.length) return c.json({ error: 'no_subscription', message: 'เครื่องนี้ยังไม่ได้เปิดรับการแจ้งเตือน' }, 400);
+  const { sendPush } = await import('../lib/webpush');
+  const out = [];
+  for (const sub of results.slice(0, 10)) {
+    out.push(
+      await sendPush(sub, { title: 'ทดสอบการแจ้งเตือน', body: 'NARAPEO FLOOD CARE ส่งการแจ้งเตือนถึงเครื่องนี้ได้', url: '/admin.html', tag: 'test' }, {
+        publicKey: c.env.VAPID_PUBLIC_KEY!, privateJwk: c.env.VAPID_PRIVATE_JWK!, subject: c.env.PUSH_SUBJECT,
+      })
+    );
+  }
+  return c.json({ results: out });
+});

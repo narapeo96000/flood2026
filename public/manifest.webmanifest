@@ -1,0 +1,21 @@
+{
+  "name": "NARAPEO FLOOD CARE ระบบรายงานอุทกภัยนราธิวาส",
+  "short_name": "FLOOD CARE",
+  "description": "ขอความช่วยเหลือ สายด่วน แผนที่ระดับน้ำ เรดาร์ฝน และแจ้งเตือนอุทกภัย จังหวัดนราธิวาส",
+  "lang": "th",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f7fb",
+  "theme_color": "#0b4f8a",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "ขอความช่วยเหลือ (SOS)", "url": "/?sos=1", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "สายด่วน", "url": "/#hotlines" }
+  ]
+}

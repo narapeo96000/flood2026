@@ -5,6 +5,7 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  "triggers": { "crons": ["*/10 * * * *", "* * * * *"] },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -23,6 +24,9 @@
   "vars": {
     "APP_NAME": "NARAPEO FLOOD CARE",
     "DEFAULT_PROVINCE": "นราธิวาส",
+    "PROVINCE_CODE": "96",
+    "PUSH_BATCH": "40",
+    "PUSH_SUBJECT": "https://flood2026.narapeo96000.workers.dev",
     "MAP_CENTER": "6.4255,101.8253",
     "RISK_CM": "30",
     "SEVERE_CM": "60"

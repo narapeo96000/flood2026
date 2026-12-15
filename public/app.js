@@ -1,0 +1,483 @@
+/* NARAPEO FLOOD CARE — แอปฝั่งผู้ใช้ */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const store = {
+  get: (k, d = null) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const TW = 'https://api-v3.thaiwater.net/api/v1/thaiwater30/public';
+const PROVINCE_CODE = '96';
+const NEEDS = ['อพยพ', 'ติดอยู่ในบ้าน', 'ผู้ป่วย/ผู้สูงอายุ', 'เด็กเล็ก', 'อาหาร/น้ำดื่ม', 'ยารักษาโรค', 'ไฟฟ้าดูด/ไฟไหม้', 'ดินถล่ม'];
+const LEVEL_TH = { info: 'ข่าวสาร', watch: 'เฝ้าระวัง', warning: 'เตือนภัย', severe: 'อันตราย' };
+
+const state = { config: null, snapshot: store.get('snapshot'), water: store.get('tw:water'), rain: store.get('tw:rain'), districts: [] };
+
+function thTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return iso;
+  return d.toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+function ago(iso) {
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (!isFinite(m)) return '';
+  if (m < 1) return 'เมื่อสักครู่';
+  if (m < 60) return `${m} นาทีที่แล้ว`;
+  if (m < 1440) return `${Math.round(m / 60)} ชม.ที่แล้ว`;
+  return thTime(iso);
+}
+const pctClass = (p) => (p == null ? '' : p >= 100 ? 'lv-5' : p >= 90 ? 'lv-4' : p >= 70 ? 'lv-3' : 'lv-2');
+const pctColor = (p) => (p == null ? '#90a4ae' : p >= 100 ? '#c62828' : p >= 90 ? '#ef6c00' : p >= 70 ? '#f9a825' : '#2e7d32');
+
+/* ---------------- ข้อมูล ---------------- */
+
+async function getJSON(url, opts) {
+  const res = await fetch(url, opts);
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+}
+
+async function loadSnapshot() {
+  try {
+    state.snapshot = await getJSON('/api/snapshot');
+    store.set('snapshot', state.snapshot);
+  } catch {
+    /* ใช้ข้อมูลที่เก็บไว้ */
+  }
+  renderAlerts();
+  renderHotlines();
+}
+
+const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : null; };
+
+/** ดึงจาก ThaiWater โดยตรงจากเบราว์เซอร์ (เก็บไว้ 10 นาที) */
+async function loadThaiWater(force = false) {
+  const fresh = (d) => d && Date.now() - d.fetched < 10 * 60 * 1000;
+  const jobs = [];
+  if (force || !fresh(state.water)) {
+    jobs.push(
+      getJSON(`${TW}/waterlevel_load?province_code=${PROVINCE_CODE}`).then((j) => {
+        const rows = j?.waterlevel_data?.data ?? [];
+        state.water = {
+          fetched: Date.now(),
+          stations: rows.filter((x) => x?.geocode?.province_code === PROVINCE_CODE && x.station).map((x) => ({
+            id: x.station.id, name: x.station.tele_station_name?.th, district: x.geocode.amphoe_name?.th,
+            subdistrict: x.geocode.tumbon_name?.th, river: x.river_name, lat: x.station.tele_station_lat, lng: x.station.tele_station_long,
+            time: x.waterlevel_datetime, msl: num(x.waterlevel_msl), prev: num(x.waterlevel_msl_previous), pct: num(x.storage_percent),
+            diff: num(x.diff_wl_bank), diffText: x.diff_wl_bank_text, agency: x.agency?.agency_shortname?.th,
+          })),
+        };
+        store.set('tw:water', state.water);
+      })
+    );
+  }
+  if (force || !fresh(state.rain)) {
+    jobs.push(
+      getJSON(`${TW}/rain_24h?province_code=${PROVINCE_CODE}`).then((j) => {
+        const rows = j?.data ?? [];
+        state.rain = {
+          fetched: Date.now(),
+          stations: rows.filter((x) => x?.geocode?.province_code === PROVINCE_CODE && x.station).map((x) => ({
+            id: x.station.id, name: x.station.tele_station_name?.th, district: x.geocode.amphoe_name?.th,
+            lat: x.station.tele_station_lat, lng: x.station.tele_station_long, time: x.rainfall_datetime,
+            r24: num(x.rain_24h), r1: num(x.rain_1h), agency: x.agency?.agency_shortname?.th,
+          })),
+        };
+        store.set('tw:rain', state.rain);
+      })
+    );
+  }
+  await Promise.allSettled(jobs);
+  renderWater();
+  renderRain();
+  if (map) drawLayers();
+}
+
+/* ---------------- หน้าหลัก ---------------- */
+
+function renderAlerts() {
+  const el = $('#alerts');
+  const list = state.snapshot?.alerts ?? [];
+  if (!state.snapshot) { el.innerHTML = '<p class="muted">ยังไม่มีข้อมูล (ต้องเชื่อมต่ออินเทอร์เน็ตครั้งแรก)</p>'; return; }
+  if (!list.length) { el.innerHTML = '<div class="card"><p class="muted" style="margin:0">ไม่มีประกาศเตือนภัยในขณะนี้</p></div>'; return; }
+  el.innerHTML = list.map((a) => `
+    <div class="card alert ${esc(a.level)}">
+      <h3>${a.level === 'severe' ? '🔴' : a.level === 'warning' ? '🟠' : a.level === 'watch' ? '🟡' : 'ℹ️'} ${esc(a.title)}</h3>
+      ${a.message ? `<p>${esc(a.message)}</p>` : ''}
+      <div class="meta">${esc(LEVEL_TH[a.level] || a.level)} · ${a.districts?.length ? 'อ.' + a.districts.map(esc).join(', ') : 'ทั้งจังหวัด'} · ${esc(thTime(a.created_at))}${a.source === 'auto' ? ' · อัตโนมัติ' : ''}</div>
+    </div>`).join('');
+}
+
+function renderWater() {
+  const st = state.water?.stations ?? [];
+  $('#water-time').textContent = state.water ? `(ดึงข้อมูล ${ago(state.water.fetched)})` : '';
+  if (!st.length) {
+    $('#water-summary').innerHTML = '';
+    $('#water-top').innerHTML = '<p class="muted">ยังโหลดข้อมูลระดับน้ำไม่ได้</p>';
+    return;
+  }
+  const over = st.filter((s) => s.pct >= 100).length;
+  const near = st.filter((s) => s.pct >= 90 && s.pct < 100).length;
+  $('#water-summary').innerHTML = `
+    <div class="stat red"><b>${over}</b><span>ล้นตลิ่ง</span></div>
+    <div class="stat orange"><b>${near}</b><span>ใกล้ล้นตลิ่ง</span></div>
+    <div class="stat"><b>${st.length}</b><span>สถานีทั้งหมด</span></div>`;
+  const top = st.filter((s) => s.pct != null).sort((a, b) => b.pct - a.pct).slice(0, 6);
+  $('#water-top').innerHTML = `<ul class="list">${top.map((s) => {
+    const trend = s.msl != null && s.prev != null ? (s.msl > s.prev ? ' ▲' : s.msl < s.prev ? ' ▼' : '') : '';
+    return `<li><div>${esc(s.name)}<small>อ.${esc(s.district)} · ${esc(s.river || '')} · ${esc(s.time)}</small></div>
+      <span class="pct ${pctClass(s.pct)}">${s.pct.toFixed(0)}%${trend}</span></li>`;
+  }).join('')}</ul>`;
+}
+
+function renderRain() {
+  const st = state.rain?.stations ?? [];
+  $('#rain-time').textContent = state.rain ? `(ดึงข้อมูล ${ago(state.rain.fetched)})` : '';
+  const top = st.filter((s) => s.r24 > 0).sort((a, b) => b.r24 - a.r24).slice(0, 6);
+  $('#rain-top').innerHTML = top.length
+    ? `<ul class="list">${top.map((s) => `<li><div>${esc(s.name)}<small>อ.${esc(s.district)} · ${esc(s.time)}</small></div>
+        <span class="pct ${s.r24 > 90 ? 'lv-5' : s.r24 > 35 ? 'lv-4' : ''}">${s.r24} มม.</span></li>`).join('')}</ul>`
+    : `<p class="muted">${st.length ? 'ไม่มีฝนใน 24 ชม.' : 'ยังโหลดข้อมูลฝนไม่ได้'}</p>`;
+}
+
+/* ---------------- แผนที่ ---------------- */
+let map, waterLayer, rainLayer, meMarker;
+
+function initMap() {
+  if (map) { setTimeout(() => map.invalidateSize(), 50); return; }
+  const c = state.config?.mapCenter ?? { lat: 6.4255, lng: 101.8253 };
+  map = L.map('map', { zoomControl: true }).setView([c.lat - 0.15, c.lng - 0.1], 9);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18, attribution: '&copy; OpenStreetMap · ข้อมูลน้ำ: ThaiWater สสน.',
+  }).addTo(map);
+  waterLayer = L.layerGroup().addTo(map);
+  rainLayer = L.layerGroup().addTo(map);
+  $('#lyr-water').onchange = (e) => (e.target.checked ? waterLayer.addTo(map) : waterLayer.remove());
+  $('#lyr-rain').onchange = (e) => (e.target.checked ? rainLayer.addTo(map) : rainLayer.remove());
+  $('#locate').onclick = () => {
+    navigator.geolocation?.getCurrentPosition(
+      (p) => {
+        const ll = [p.coords.latitude, p.coords.longitude];
+        meMarker ? meMarker.setLatLng(ll) : (meMarker = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1565c0', fillOpacity: 1 }).addTo(map).bindPopup('ตำแหน่งของฉัน'));
+        map.setView(ll, 12);
+      },
+      () => alert('ไม่สามารถระบุตำแหน่งได้ กรุณาอนุญาตการเข้าถึงตำแหน่ง')
+    );
+  };
+  drawLayers();
+  setTimeout(() => map.invalidateSize(), 50);
+}
+
+function drawLayers() {
+  if (!map) return;
+  waterLayer.clearLayers();
+  rainLayer.clearLayers();
+  for (const s of state.rain?.stations ?? []) {
+    if (!(s.r24 > 0) || s.lat == null) continue;
+    L.circle([s.lat, s.lng], { radius: Math.min(9000, 800 + s.r24 * 60), color: '#1565c0', weight: 1, fillColor: '#1565c0', fillOpacity: Math.min(0.45, 0.1 + s.r24 / 300) })
+      .bindPopup(`<b>${esc(s.name)}</b><br>อ.${esc(s.district)}<br>ฝน 24 ชม.: <b>${s.r24} มม.</b> · 1 ชม.: ${s.r1 ?? '-'} มม.<br><small>${esc(s.time)} · ${esc(s.agency || '')}</small>`)
+      .addTo(rainLayer);
+  }
+  for (const s of state.water?.stations ?? []) {
+    if (s.lat == null) continue;
+    L.circleMarker([s.lat, s.lng], { radius: 9, color: '#fff', weight: 2, fillColor: pctColor(s.pct), fillOpacity: 1 })
+      .bindPopup(`<b>${esc(s.name)}</b><br>ต.${esc(s.subdistrict)} อ.${esc(s.district)}<br>${esc(s.river || '')}<br>
+        ระดับน้ำ: <b>${s.pct != null ? s.pct.toFixed(0) + '% ของตลิ่ง' : 'ไม่มีข้อมูล'}</b><br>
+        ${s.diff != null ? `${esc(s.diffText || '')} ${s.diff} ม.<br>` : ''}<small>${esc(s.time)} · ${esc(s.agency || '')}</small>`)
+      .addTo(waterLayer);
+  }
+}
+
+/* ---------------- เรดาร์ / naraflood ---------------- */
+function initInfo() {
+  $$('#page-info .tabs button').forEach((b) => {
+    b.onclick = () => {
+      $$('#page-info .tabs button').forEach((x) => x.classList.toggle('on', x === b));
+      $$('#page-info .sub').forEach((s) => (s.hidden = s.id !== 'sub-' + b.dataset.sub));
+      const f = $(`#sub-${b.dataset.sub} iframe`);
+      if (f && !f.src) {
+        if (!navigator.onLine) { f.replaceWith(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อดูหน้านี้' })); return; }
+        f.src = f.dataset.src;
+      }
+    };
+  });
+  const t = state.snapshot?.radar_updated_at;
+  $('#radar-time').textContent = t ? `· อัปเดต ${ago(t)}` : '';
+}
+function refreshRadar() {
+  const img = $('#radar-img');
+  img.src = '/api/radar/nrt.jpg?t=' + Math.floor(Date.now() / 300000);
+}
+
+/* ---------------- สายด่วน ---------------- */
+function renderHotlines() {
+  const all = state.snapshot?.hotlines ?? [];
+  const sel = $('#hotline-district');
+  const d = sel.value;
+  const list = all.filter((h) => !d || !h.district || h.district === d);
+  $('#hotlines').innerHTML = list.length
+    ? list.map((h) => `<li><a href="tel:${esc(String(h.phone).replace(/[^0-9+]/g, ''))}"><span>${esc(h.name)}<small>${esc(h.category || '')}${h.district ? ' · อ.' + esc(h.district) : ''}</small></span><span class="phone">${esc(h.phone)}</span></a></li>`).join('')
+    : '<li class="muted">ยังไม่มีข้อมูลสายด่วน (ต้องเชื่อมต่ออินเทอร์เน็ตครั้งแรก)</li>';
+}
+
+/* ---------------- SOS ---------------- */
+let gpsWatch = null, lastPos = null;
+
+function openSOS() {
+  const dlg = $('#sos-dlg');
+  const f = $('#sos-form');
+  f.phone.value = store.get('me:phone', '') || '';
+  f.name.value = store.get('me:name', '') || '';
+  $('#needs').innerHTML = NEEDS.map((n) => `<button type="button" class="chip" data-v="${esc(n)}">${esc(n)}</button>`).join('');
+  $$('#needs .chip').forEach((b) => (b.onclick = () => b.classList.toggle('on')));
+  const gps = $('#gps');
+  lastPos = null;
+  if (!navigator.geolocation) {
+    gps.textContent = 'อุปกรณ์นี้ระบุตำแหน่งไม่ได้ กรุณาบอกจุดสังเกตในรายละเอียด';
+    gps.className = 'gps bad';
+  } else {
+    gps.textContent = '📍 กำลังหาตำแหน่ง… (อนุญาตการเข้าถึงตำแหน่ง)';
+    gps.className = 'gps';
+    gpsWatch = navigator.geolocation.watchPosition(
+      (p) => {
+        lastPos = p.coords;
+        gps.textContent = `📍 ได้ตำแหน่งแล้ว (คลาดเคลื่อน ~${Math.round(p.coords.accuracy)} ม.)`;
+        gps.className = 'gps ok';
+      },
+      () => {
+        gps.textContent = '⚠️ ระบุตำแหน่งไม่ได้ กรุณาบอกจุดสังเกต/บ้านเลขที่ในรายละเอียด';
+        gps.className = 'gps bad';
+      },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 }
+    );
+  }
+  dlg.showModal();
+}
+
+function closeSOS() {
+  if (gpsWatch != null) navigator.geolocation.clearWatch(gpsWatch);
+  gpsWatch = null;
+  $('#sos-dlg').close();
+}
+
+function sosText(item) {
+  const loc = item.lat != null ? `พิกัด https://maps.google.com/?q=${item.lat.toFixed(6)},${item.lng.toFixed(6)}` : '';
+  return ['ขอความช่วยเหลือน้ำท่วม!', item.needs.length ? 'ต้องการ: ' + item.needs.join(', ') : '', item.people_count ? `${item.people_count} คน` : '',
+    item.name ? 'ชื่อ ' + item.name : '', item.phone ? 'โทร ' + item.phone : '', item.note, loc].filter(Boolean).join(' ');
+}
+
+async function submitSOS(e) {
+  e.preventDefault();
+  const f = $('#sos-form');
+  const btn = f.querySelector('button[type=submit]');
+  const item = {
+    client_id: crypto.randomUUID(),
+    phone: f.phone.value.trim(),
+    name: f.name.value.trim(),
+    people_count: Number(f.people_count.value) || 1,
+    needs: $$('#needs .chip.on').map((b) => b.dataset.v),
+    note: f.note.value.trim(),
+    lat: lastPos?.latitude ?? null,
+    lng: lastPos?.longitude ?? null,
+    accuracy: lastPos?.accuracy ?? null,
+    created_at: new Date().toISOString(),
+  };
+  if (!item.phone && item.lat == null) { alert('กรุณาใส่เบอร์โทร หรือรอให้ระบบหาตำแหน่งได้ก่อน'); return; }
+  if (item.phone) store.set('me:phone', item.phone);
+  if (item.name) store.set('me:name', item.name);
+  btn.disabled = true;
+  btn.textContent = 'กำลังส่ง…';
+  let ok = false, msg = '';
+  try {
+    const res = await fetch('/api/sos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item) });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok) { ok = true; store.set('sos:last', { client_id: item.client_id, at: item.created_at }); }
+    else if (res.status === 429 || res.status === 400) msg = j.message || 'ส่งไม่สำเร็จ';
+    else throw new Error();
+  } catch {
+    await FCQueue.add(item);
+    try { (await navigator.serviceWorker?.ready)?.sync?.register('sos-sync'); } catch {}
+    msg = 'queued';
+  }
+  btn.disabled = false;
+  btn.textContent = 'ส่งขอความช่วยเหลือ';
+  closeSOS();
+  f.reset();
+  showDone(ok, msg, item);
+  renderOutbox();
+}
+
+function showDone(ok, msg, item) {
+  const text = sosText(item);
+  $('#sos-done-title').textContent = ok ? '✅ ส่งคำขอแล้ว' : msg === 'queued' ? '📥 บันทึกคำขอไว้แล้ว' : '⚠️ ส่งไม่สำเร็จ';
+  $('#sos-done-msg').textContent = ok
+    ? 'เจ้าหน้าที่ได้รับคำขอแล้ว จะติดต่อกลับทางเบอร์ที่ให้ไว้ หากอาการเร่งด่วนให้โทรสายด่วนทันที'
+    : msg === 'queued'
+      ? 'ขณะนี้ไม่มีอินเทอร์เน็ต ระบบจะส่งให้อัตโนมัติเมื่อมีสัญญาณ ระหว่างนี้โปรดโทรสายด่วน หรือส่ง SMS พร้อมพิกัดถึงผู้ที่ช่วยได้'
+      : msg;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  $('#sos-sms').href = `sms:${ios ? '&' : '?'}body=${encodeURIComponent(text)}`;
+  $('#sos-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(text); $('#sos-copy').textContent = 'คัดลอกแล้ว ✓'; } catch { prompt('คัดลอกข้อความนี้', text); }
+  };
+  $('#sos-done').showModal();
+}
+
+async function renderOutbox() {
+  const box = $('#outbox');
+  let items = [];
+  try { items = await FCQueue.all(); } catch {}
+  box.hidden = !items.length;
+  box.innerHTML = items.length ? `📥 มีคำขอ SOS รอส่ง ${items.length} รายการ จะส่งอัตโนมัติเมื่อมีอินเทอร์เน็ต <button type="button" class="btn small" id="flush">ส่งตอนนี้</button>` : '';
+  const b = $('#flush');
+  if (b) b.onclick = flushOutbox;
+}
+async function flushOutbox() {
+  try {
+    const n = await FCQueue.flush();
+    if (n) alert(`ส่งคำขอ SOS ที่ค้างไว้แล้ว ${n} รายการ`);
+  } catch {}
+  renderOutbox();
+}
+
+/* ---------------- การแจ้งเตือน ---------------- */
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+function b64ToBytes(s) {
+  const p = '='.repeat((4 - (s.length % 4)) % 4);
+  const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+function prefs() {
+  return { alerts: $('#pref-alerts').checked, districts: $$('#pref-districts .chip.on').map((b) => b.dataset.v) };
+}
+async function currentSub() {
+  const reg = await navigator.serviceWorker?.ready;
+  return reg?.pushManager ? reg.pushManager.getSubscription() : null;
+}
+async function saveSub(sub) {
+  const r = await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON(), prefs: prefs() }) });
+  if (!r.ok) throw new Error('subscribe ' + r.status);
+  store.set('push:prefs', prefs());
+}
+async function renderPush() {
+  const status = $('#push-status');
+  const on = $('#push-on'), off = $('#push-off');
+  $('#ios-guide').hidden = !(isIOS && !isStandalone);
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    status.textContent = isIOS && !isStandalone ? 'ติดตั้งแอปลงหน้าจอก่อน แล้วเปิดจากไอคอนเพื่อรับแจ้งเตือน' : 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน';
+    on.hidden = true; off.hidden = true;
+    return;
+  }
+  const sub = await currentSub();
+  if (Notification.permission === 'denied') {
+    status.textContent = '❌ การแจ้งเตือนถูกบล็อก กรุณาเปิดสิทธิ์การแจ้งเตือนของเว็บนี้ในการตั้งค่าเบราว์เซอร์';
+    on.hidden = true; off.hidden = !sub;
+  } else if (sub) {
+    status.textContent = '🔔 เปิดรับการแจ้งเตือนแล้ว';
+    on.hidden = true; off.hidden = false;
+  } else {
+    status.textContent = '🔕 ยังไม่ได้เปิดรับการแจ้งเตือน';
+    on.hidden = false; off.hidden = true;
+  }
+}
+async function enablePush() {
+  try {
+    const key = state.config?.vapidPublicKey;
+    if (!key) throw new Error('no key');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { renderPush(); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) }));
+    await saveSub(sub);
+  } catch (e) {
+    alert('เปิดการแจ้งเตือนไม่สำเร็จ ' + (navigator.onLine ? '' : '(ต้องเชื่อมต่ออินเทอร์เน็ต)'));
+  }
+  renderPush();
+}
+async function disablePush() {
+  const sub = await currentSub();
+  if (sub) {
+    fetch('/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
+    await sub.unsubscribe();
+  }
+  renderPush();
+}
+function initSettings() {
+  const saved = store.get('push:prefs', { alerts: true, districts: [] });
+  $('#pref-alerts').checked = saved.alerts !== false;
+  $('#pref-districts').innerHTML = state.districts.map((d) => `<button type="button" class="chip ${saved.districts?.includes(d) ? 'on' : ''}" data-v="${esc(d)}">${esc(d)}</button>`).join('');
+  const onChange = async () => { store.set('push:prefs', prefs()); const s = await currentSub(); if (s) saveSub(s).catch(() => {}); };
+  $$('#pref-districts .chip').forEach((b) => (b.onclick = () => { b.classList.toggle('on'); onChange(); }));
+  $('#pref-alerts').onchange = onChange;
+  $('#push-on').onclick = enablePush;
+  $('#push-off').onclick = disablePush;
+  $('#me-name').value = store.get('me:name', '') || '';
+  $('#me-phone').value = store.get('me:phone', '') || '';
+  $('#me-name').onchange = (e) => store.set('me:name', e.target.value.trim());
+  $('#me-phone').onchange = (e) => store.set('me:phone', e.target.value.trim());
+  renderPush();
+}
+
+/* ---------------- ติดตั้งแอป ---------------- */
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#install').hidden = false; });
+addEventListener('appinstalled', () => { $('#install').hidden = true; $('#install-done').hidden = false; });
+
+/* ---------------- นำทาง ---------------- */
+function route() {
+  const page = (location.hash || '#home').slice(1);
+  const valid = ['home', 'map', 'info', 'hotlines', 'settings'].includes(page) ? page : 'home';
+  $$('.page').forEach((p) => (p.hidden = p.id !== 'page-' + valid));
+  $$('.tabbar a').forEach((a) => a.classList.toggle('on', a.dataset.page === valid));
+  if (valid === 'map') initMap();
+  if (valid === 'info') refreshRadar();
+  if (valid === 'settings') renderPush();
+  scrollTo(0, 0);
+}
+
+function netStatus() {
+  $('#net').hidden = navigator.onLine;
+  if (navigator.onLine) { flushOutbox(); }
+}
+
+async function main() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'sos-sent') renderOutbox(); });
+  }
+  state.config = store.get('config');
+  try { state.config = await getJSON('/api/config'); store.set('config', state.config); } catch {}
+  state.districts = store.get('districts', []);
+  try { state.districts = (await getJSON('/api/districts')).districts; store.set('districts', state.districts); } catch {}
+
+  $('#sos-btn').onclick = openSOS;
+  $('#sos-cancel').onclick = closeSOS;
+  $('#sos-form').onsubmit = submitSOS;
+  $('#sos-done-close').onclick = () => $('#sos-done').close();
+  $('#hotline-district').innerHTML = '<option value="">ทุกอำเภอ</option>' + state.districts.map((d) => `<option>${esc(d)}</option>`).join('');
+  $('#hotline-district').onchange = renderHotlines;
+  $('#install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('#install').hidden = true; } };
+  if (isStandalone) $('#install-done').hidden = false;
+
+  addEventListener('hashchange', route);
+  addEventListener('online', netStatus);
+  addEventListener('offline', netStatus);
+  renderAlerts(); renderHotlines(); renderWater(); renderRain();
+  initInfo();
+  initSettings();
+  route();
+  netStatus();
+  renderOutbox();
+  if (new URLSearchParams(location.search).get('sos') === '1') openSOS();
+
+  await Promise.allSettled([loadSnapshot(), loadThaiWater()]);
+  initInfo();
+  // อัปเดตทุก 5 นาทีขณะเปิดหน้าอยู่
+  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) { loadSnapshot(); loadThaiWater(); } }, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine) { loadSnapshot(); loadThaiWater(); } });
+}
+
+main();

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b4f8a">
+<meta name="robots" content="noindex">
+<title>เจ้าหน้าที่ · NARAPEO FLOOD CARE</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" type="image/png">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body class="admin">
+<header class="top">
+  <div>
+    <h1>FLOOD CARE · เจ้าหน้าที่</h1>
+    <p id="who">ยังไม่ได้เข้าสู่ระบบ</p>
+  </div>
+  <button type="button" id="logout" class="btn small ghost" hidden>ออกจากระบบ</button>
+</header>
+
+<main>
+  <section id="login" class="card" hidden>
+    <h2>เข้าสู่ระบบ</h2>
+    <form id="login-form">
+      <label>ชื่อผู้ใช้ <input name="username" autocomplete="username" required></label>
+      <label>รหัสผ่าน <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">เข้าสู่ระบบ</button>
+      <p id="login-err" class="err"></p>
+    </form>
+    <p class="muted"><a href="/">← กลับหน้าหลัก</a></p>
+  </section>
+
+  <div id="app" hidden>
+    <div class="tabs" role="tablist">
+      <button type="button" data-tab="sos" class="on">SOS <span id="sos-count" class="badge" hidden></span></button>
+      <button type="button" data-tab="alerts">ประกาศเตือนภัย</button>
+      <button type="button" data-tab="hotlines" data-role="admin">สายด่วน</button>
+      <button type="button" data-tab="system">ระบบ</button>
+    </div>
+
+    <!-- SOS -->
+    <section id="tab-sos" class="tab">
+      <div class="row gap wrap">
+        <select id="sos-filter" aria-label="สถานะ">
+          <option value="open">ยังไม่ปิดเรื่อง</option>
+          <option value="new">ใหม่</option>
+          <option value="acknowledged">รับเรื่องแล้ว</option>
+          <option value="resolved">ช่วยเหลือแล้ว</option>
+          <option value="invalid">ไม่ใช่เหตุจริง</option>
+          <option value="all">ทั้งหมด</option>
+        </select>
+        <button type="button" id="sos-reload" class="btn small">รีเฟรช</button>
+        <span class="muted" id="sos-updated"></span>
+      </div>
+      <div id="sos-map"></div>
+      <div id="sos-list"></div>
+    </section>
+
+    <!-- ประกาศ -->
+    <section id="tab-alerts" class="tab" hidden>
+      <form id="alert-form" class="card" data-role="admin,province">
+        <h2>ออกประกาศใหม่</h2>
+        <label>ระดับ
+          <select name="level">
+            <option value="info">ข่าวสาร</option>
+            <option value="watch">เฝ้าระวัง</option>
+            <option value="warning" selected>เตือนภัย</option>
+            <option value="severe">อันตราย (แจ้งเตือนแบบเด่นค้างหน้าจอ)</option>
+          </select>
+        </label>
+        <label>หัวข้อ <input name="title" maxlength="120" required placeholder="เช่น เตือนน้ำป่าไหลหลาก อ.สุคิริน แว้ง"></label>
+        <label>รายละเอียด <textarea name="message" rows="3" maxlength="1000"></textarea></label>
+        <p class="muted">อำเภอ (ไม่เลือก = ทั้งจังหวัด)</p>
+        <div id="alert-districts" class="chips"></div>
+        <label>แสดงนาน (ชั่วโมง) <input name="expires_hours" type="number" min="1" max="336" value="24"></label>
+        <label class="row"><input type="checkbox" name="push" checked> ส่ง Web Push ถึงผู้สมัครรับแจ้งเตือน</label>
+        <button class="btn" type="submit">ออกประกาศ</button>
+      </form>
+      <h2>ประกาศทั้งหมด</h2>
+      <div id="alert-list"></div>
+    </section>
+
+    <!-- สายด่วน -->
+    <section id="tab-hotlines" class="tab" hidden>
+      <form id="hotline-form" class="card">
+        <h2>เพิ่ม/แก้ไขสายด่วน</h2>
+        <input type="hidden" name="id">
+        <div class="grid2">
+          <label>ชื่อหน่วยงาน <input name="name" required maxlength="120"></label>
+          <label>เบอร์โทร <input name="phone" required maxlength="30"></label>
+          <label>อำเภอ <select name="district" id="hotline-district-sel"><option value="">ทั้งจังหวัด/ทั่วประเทศ</option></select></label>
+          <label>หมวด <input name="category" maxlength="60" placeholder="เช่น กู้ภัย, โรงพยาบาล"></label>
+          <label>ลำดับ <input name="sort_order" type="number" value="50"></label>
+          <label class="row"><input type="checkbox" name="active" checked> แสดงผล</label>
+        </div>
+        <div class="row gap"><button class="btn" type="submit">บันทึก</button><button class="btn ghost" type="reset">ล้าง</button></div>
+      </form>
+      <table class="tbl"><thead><tr><th>ชื่อ</th><th>เบอร์</th><th>อำเภอ</th><th>หมวด</th><th></th></tr></thead><tbody id="hotline-rows"></tbody></table>
+    </section>
+
+    <!-- ระบบ -->
+    <section id="tab-system" class="tab" hidden>
+      <div class="card">
+        <h2>แจ้งเตือนถึงเครื่องนี้</h2>
+        <p id="staff-push" class="muted"></p>
+        <div class="row gap wrap">
+          <button type="button" id="staff-push-on" class="btn">รับแจ้งเตือน SOS + ประกาศ บนเครื่องนี้</button>
+          <button type="button" id="push-test" class="btn ghost">ส่งทดสอบ</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>ภาพรวม</h2>
+        <div id="overview" class="muted">กำลังโหลด…</div>
+        <div class="row gap wrap" data-role="admin">
+          <label class="row"><input type="checkbox" id="auto-alerts"> ประกาศเตือนอัตโนมัติจากข้อมูลน้ำ/ฝน <small class="muted">(ทำงานเมื่อได้ API ทางการจาก สสน.)</small></label>
+          <button type="button" id="refresh-now" class="btn small ghost">ดึงเรดาร์ตอนนี้</button>
+        </div>
+      </div>
+      <form id="pw-form" class="card">
+        <h2>เปลี่ยนรหัสผ่าน</h2>
+        <label>รหัสผ่านเดิม <input name="old_password" type="password" autocomplete="current-password" required></label>
+        <label>รหัสผ่านใหม่ (อย่างน้อย 10 ตัว) <input name="new_password" type="password" autocomplete="new-password" minlength="10" required></label>
+        <button class="btn" type="submit">เปลี่ยนรหัสผ่าน</button>
+      </form>
+    </section>
+  </div>
+</main>
+
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/admin.js" type="module"></script>
+</body>
+</html>

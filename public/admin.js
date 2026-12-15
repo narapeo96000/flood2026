@@ -1,0 +1,299 @@
+/* NARAPEO FLOOD CARE — หน้าเจ้าหน้าที่ */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const thTime = (iso) => (iso ? new Date(iso).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const STATUS_TH = { new: 'ใหม่', acknowledged: 'รับเรื่องแล้ว', resolved: 'ช่วยเหลือแล้ว', invalid: 'ไม่ใช่เหตุจริง' };
+const LEVEL_TH = { info: 'ข่าวสาร', watch: 'เฝ้าระวัง', warning: 'เตือนภัย', severe: 'อันตราย' };
+
+let me = null, districts = [], config = null;
+
+async function api(path, opts = {}) {
+  const res = await fetch('/api' + path, {
+    ...opts,
+    headers: { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+    credentials: 'same-origin',
+  });
+  const j = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== '/auth/login') { showLogin(); throw new Error(j.message || 'unauthorized'); }
+  if (!res.ok) throw new Error(j.message || j.error || 'HTTP ' + res.status);
+  return j;
+}
+
+/* ---------- เข้าสู่ระบบ ---------- */
+function showLogin() {
+  me = null;
+  $('#login').hidden = false;
+  $('#app').hidden = true;
+  $('#logout').hidden = true;
+  $('#who').textContent = 'ยังไม่ได้เข้าสู่ระบบ';
+}
+async function onLogin(e) {
+  e.preventDefault();
+  const f = e.target;
+  $('#login-err').textContent = '';
+  try {
+    const r = await api('/auth/login', { method: 'POST', body: { username: f.username.value, password: f.password.value } });
+    f.reset();
+    await start(r.user);
+  } catch (err) {
+    $('#login-err').textContent = err.message;
+  }
+}
+
+/* ---------- แท็บ ---------- */
+function showTab(name) {
+  $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  $$('.tab').forEach((t) => (t.hidden = t.id !== 'tab-' + name));
+  if (name === 'sos') { loadSOS(); setTimeout(() => sosMap?.invalidateSize(), 50); }
+  if (name === 'alerts') loadAlerts();
+  if (name === 'hotlines') loadHotlines();
+  if (name === 'system') loadOverview();
+}
+function applyRoles() {
+  $$('[data-role]').forEach((el) => (el.hidden = !el.dataset.role.split(',').includes(me.role)));
+}
+
+/* ---------- SOS ---------- */
+function beep() {
+  try {
+    const ctx = new AudioContext();
+    [0, 0.3, 0.6].forEach((t) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; g.gain.value = 0.2;
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.18);
+    });
+  } catch {}
+}
+let sosMap, sosLayer, lastNewIds = new Set(), firstLoad = true;
+
+function initSosMap() {
+  const c = config?.mapCenter ?? { lat: 6.4255, lng: 101.8253 };
+  sosMap = L.map('sos-map').setView([c.lat - 0.15, c.lng - 0.1], 9);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(sosMap);
+  sosLayer = L.layerGroup().addTo(sosMap);
+}
+
+async function loadSOS() {
+  try {
+    const { sos } = await api('/admin/sos?status=' + $('#sos-filter').value);
+    renderSOS(sos);
+    $('#sos-updated').textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH');
+    const newOnes = sos.filter((s) => s.status === 'new');
+    $('#sos-count').hidden = !newOnes.length;
+    $('#sos-count').textContent = newOnes.length;
+    const fresh = newOnes.filter((s) => !lastNewIds.has(s.id));
+    if (!firstLoad && fresh.length) {
+      beep();
+      document.title = `(${newOnes.length}) SOS ใหม่ · FLOOD CARE`;
+    }
+    lastNewIds = new Set(newOnes.map((s) => s.id));
+    firstLoad = false;
+  } catch (e) {
+    $('#sos-updated').textContent = 'โหลดไม่สำเร็จ: ' + e.message;
+  }
+}
+
+function renderSOS(list) {
+  sosLayer.clearLayers();
+  const pts = [];
+  $('#sos-list').innerHTML = list.length ? list.map((s) => {
+    const gmap = s.lat != null ? `https://maps.google.com/?q=${s.lat},${s.lng}` : '';
+    return `<div class="card sos-item ${esc(s.status)}" data-id="${esc(s.id)}">
+      <h3><span>${s.status === 'new' ? '🆘' : s.status === 'acknowledged' ? '🚤' : s.status === 'resolved' ? '✅' : '⛔'} ${esc(s.name || 'ไม่ระบุชื่อ')} ${s.district ? '· อ.' + esc(s.district) + ' (โดยประมาณ)' : ''}</span>
+        <small class="muted">${esc(thTime(s.created_at))}</small></h3>
+      <p>${s.phone ? `📞 <a href="tel:${esc(s.phone)}"><b>${esc(s.phone)}</b></a>` : 'ไม่มีเบอร์'} · ${esc(s.people_count || 1)} คน</p>
+      <p>${(s.needs || []).map((n) => `<span class="tag">${esc(n)}</span>`).join('')}</p>
+      ${s.note ? `<p>📝 ${esc(s.note)}</p>` : ''}
+      <p>${gmap ? `📍 <a href="${gmap}" target="_blank" rel="noopener">เปิดแผนที่นำทาง</a> (±${Math.round(s.accuracy_m || 0)} ม.)` : '📍 ไม่มีพิกัด'}</p>
+      <p class="muted">สถานะ: ${esc(STATUS_TH[s.status] || s.status)}${s.handled_by ? ' โดย ' + esc(s.handled_by) + ' ' + esc(thTime(s.handled_at)) : ''}</p>
+      <div class="actions">
+        ${s.status !== 'acknowledged' ? `<button class="btn small" data-act="acknowledged">รับเรื่อง</button>` : ''}
+        ${s.status !== 'resolved' ? `<button class="btn small" data-act="resolved">ช่วยเหลือแล้ว</button>` : ''}
+        ${s.status !== 'invalid' ? `<button class="btn small ghost" data-act="invalid">ไม่ใช่เหตุจริง</button>` : ''}
+        ${s.status !== 'new' ? `<button class="btn small ghost" data-act="new">เปิดเรื่องใหม่</button>` : ''}
+      </div>
+    </div>`;
+  }).join('') : '<p class="muted">ไม่มีรายการ</p>';
+  for (const s of list) {
+    if (s.lat == null) continue;
+    const color = s.status === 'new' ? '#c62828' : s.status === 'acknowledged' ? '#ef6c00' : s.status === 'resolved' ? '#2e7d32' : '#90a4ae';
+    L.circleMarker([s.lat, s.lng], { radius: 9, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 })
+      .bindPopup(`<b>${esc(s.name || 'ไม่ระบุชื่อ')}</b><br>${esc(s.phone || '')}<br>${esc((s.needs || []).join(', '))}<br>${esc(thTime(s.created_at))}`)
+      .addTo(sosLayer);
+    pts.push([s.lat, s.lng]);
+  }
+  if (pts.length) sosMap.fitBounds(pts, { maxZoom: 13, padding: [30, 30] });
+  $$('#sos-list [data-act]').forEach((b) => (b.onclick = async () => {
+    const id = b.closest('[data-id]').dataset.id;
+    b.disabled = true;
+    try { await api('/admin/sos/' + encodeURIComponent(id), { method: 'PATCH', body: { status: b.dataset.act } }); loadSOS(); }
+    catch (e) { alert(e.message); b.disabled = false; }
+  }));
+}
+
+/* ---------- ประกาศ ---------- */
+async function loadAlerts() {
+  const { alerts } = await api('/admin/alerts');
+  const now = Date.now();
+  const canEdit = ['admin', 'province'].includes(me.role);
+  $('#alert-list').innerHTML = alerts.length ? alerts.map((a) => {
+    const active = !a.expires_at || Date.parse(a.expires_at) > now;
+    return `<div class="card alert ${esc(a.level)} ${active ? '' : 'off'}">
+      <h3>${esc(a.title)}</h3>${a.message ? `<p>${esc(a.message)}</p>` : ''}
+      <div class="meta">${esc(LEVEL_TH[a.level] || a.level)} · ${a.districts.length ? 'อ.' + a.districts.map(esc).join(', ') : 'ทั้งจังหวัด'} · ${esc(thTime(a.created_at))}
+        · ${active ? 'แสดงถึง ' + esc(thTime(a.expires_at)) : 'หมดอายุแล้ว'} · ${a.source === 'auto' ? 'อัตโนมัติ' : 'เจ้าหน้าที่'}${a.pushed_at ? ' · ส่ง Push แล้ว' : ''}</div>
+      ${active && canEdit ? `<div class="actions" style="margin-top:6px"><button class="btn small ghost" data-expire="${esc(a.id)}">ยุติประกาศ</button></div>` : ''}
+    </div>`;
+  }).join('') : '<p class="muted">ยังไม่มีประกาศ</p>';
+  $$('[data-expire]').forEach((b) => (b.onclick = async () => {
+    if (!confirm('ยุติประกาศนี้?')) return;
+    await api(`/admin/alerts/${encodeURIComponent(b.dataset.expire)}/expire`, { method: 'POST', body: {} });
+    loadAlerts();
+  }));
+}
+async function onAlert(e) {
+  e.preventDefault();
+  const f = e.target;
+  const body = {
+    level: f.level.value, title: f.title.value, message: f.message.value, expires_hours: Number(f.expires_hours.value),
+    push: f.push.checked, districts: $$('#alert-districts .chip.on').map((b) => b.dataset.v),
+  };
+  const where = body.districts.length ? 'อ.' + body.districts.join(', ') : 'ทั้งจังหวัด';
+  if (!confirm(`ออกประกาศ "${body.title}" (${where})${body.push ? ' และส่งแจ้งเตือนถึงผู้สมัครรับทุกคนในพื้นที่' : ''}?`)) return;
+  const btn = f.querySelector('button[type=submit]');
+  btn.disabled = true;
+  try {
+    await api('/admin/alerts', { method: 'POST', body });
+    f.reset();
+    $$('#alert-districts .chip').forEach((c) => c.classList.remove('on'));
+    loadAlerts();
+  } catch (err) { alert(err.message); }
+  btn.disabled = false;
+}
+
+/* ---------- สายด่วน ---------- */
+let hotlines = [];
+async function loadHotlines() {
+  ({ hotlines } = await api('/admin/hotlines'));
+  $('#hotline-rows').innerHTML = hotlines.map((h) => `<tr class="${h.active ? '' : 'off'}">
+    <td>${esc(h.name)}</td><td>${esc(h.phone)}</td><td>${esc(h.district || '-')}</td><td>${esc(h.category || '')}</td>
+    <td class="act"><button class="btn small ghost" data-edit="${esc(h.id)}">แก้ไข</button> <button class="btn small ghost" data-del="${esc(h.id)}">ลบ</button></td></tr>`).join('');
+  $$('[data-edit]').forEach((b) => (b.onclick = () => {
+    const h = hotlines.find((x) => x.id === b.dataset.edit);
+    const f = $('#hotline-form');
+    for (const k of ['id', 'name', 'phone', 'category', 'sort_order']) f[k].value = h[k] ?? '';
+    f.district.value = h.district || '';
+    f.active.checked = !!h.active;
+    f.scrollIntoView({ behavior: 'smooth' });
+  }));
+  $$('[data-del]').forEach((b) => (b.onclick = async () => {
+    if (!confirm('ลบสายด่วนนี้?')) return;
+    await api('/admin/hotlines/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
+    loadHotlines();
+  }));
+}
+async function onHotline(e) {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api('/admin/hotlines', { method: 'POST', body: {
+      id: f.id.value || undefined, name: f.name.value, phone: f.phone.value, district: f.district.value,
+      category: f.category.value, sort_order: Number(f.sort_order.value), active: f.active.checked,
+    } });
+    f.reset();
+    f.id.value = '';
+    loadHotlines();
+  } catch (err) { alert(err.message); }
+}
+
+/* ---------- ระบบ ---------- */
+async function loadOverview() {
+  try {
+    const o = await api('/admin/overview');
+    const lr = o.last_refresh;
+    $('#overview').innerHTML = `
+      <p>ผู้รับแจ้งเตือน: <b>${o.subscriptions?.n ?? 0}</b> เครื่อง (เจ้าหน้าที่ ${o.subscriptions?.staff ?? 0})</p>
+      <p>SOS ที่ยังไม่ปิด: <b>${o.sos_open}</b></p>
+      <p>ดึงข้อมูลล่าสุด: ${lr ? esc(thTime(lr.at)) + ' · เรดาร์ ' + esc(lr.radar || '-') : '-'}</p>
+      <p>การส่ง Push ล่าสุด:</p>
+      <table class="tbl"><tr><th>เวลา</th><th>ประเภท</th><th>สถานะ</th><th>ส่งได้</th><th>ล้มเหลว</th><th>ลบทิ้ง</th></tr>
+      ${o.push_jobs.map((j) => `<tr><td>${esc(thTime(j.created_at))}</td><td>${esc(j.kind)}</td><td>${esc(j.status)}</td><td>${j.sent}</td><td>${j.failed}</td><td>${j.removed}</td></tr>`).join('') || '<tr><td colspan="6">-</td></tr>'}
+      </table>`;
+    $('#auto-alerts').checked = o.settings.auto_alerts !== 'off';
+  } catch (e) {
+    $('#overview').textContent = e.message;
+  }
+  renderStaffPush();
+}
+
+function b64ToBytes(s) {
+  const p = '='.repeat((4 - (s.length % 4)) % 4);
+  return Uint8Array.from(atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+}
+async function renderStaffPush() {
+  const el = $('#staff-push');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) { el.textContent = 'เบราว์เซอร์นี้ไม่รองรับ (iPhone ต้องติดตั้งแอปลงหน้าจอก่อน)'; return; }
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  el.textContent = sub ? '🔔 เครื่องนี้สมัครรับแจ้งเตือนแล้ว (กดปุ่มอีกครั้งเพื่อผูกกับบัญชีและเปิดรับ SOS)' : '🔕 เครื่องนี้ยังไม่ได้สมัครรับแจ้งเตือน';
+}
+async function staffPushOn() {
+  try {
+    if (await Notification.requestPermission() !== 'granted') throw new Error('ไม่ได้รับอนุญาตให้แจ้งเตือน');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(config.vapidPublicKey) }));
+    await api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), prefs: { alerts: true, sos: true, districts: [] } } });
+    alert('เปิดรับแจ้งเตือน SOS และประกาศบนเครื่องนี้แล้ว');
+  } catch (e) { alert('ไม่สำเร็จ: ' + e.message); }
+  renderStaffPush();
+}
+
+/* ---------- เริ่มต้น ---------- */
+let poll = null;
+async function start(user) {
+  me = user;
+  $('#login').hidden = true;
+  $('#app').hidden = false;
+  $('#logout').hidden = false;
+  $('#who').textContent = `${me.fullname} · ${me.role}${me.district ? ' · อ.' + me.district : ''}`;
+  applyRoles();
+  if (!sosMap) initSosMap();
+  showTab('sos');
+  clearInterval(poll);
+  poll = setInterval(() => { if (document.visibilityState === 'visible' && !$('#tab-sos').hidden) loadSOS(); }, 20000);
+}
+
+async function main() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  [config, { districts }] = await Promise.all([api('/config'), api('/districts')]);
+  $('#alert-districts').innerHTML = districts.map((d) => `<button type="button" class="chip" data-v="${esc(d)}">${esc(d)}</button>`).join('');
+  $$('#alert-districts .chip').forEach((b) => (b.onclick = () => b.classList.toggle('on')));
+  $('#hotline-district-sel').innerHTML += districts.map((d) => `<option>${esc(d)}</option>`).join('');
+
+  $('#login-form').onsubmit = onLogin;
+  $('#logout').onclick = async () => { await api('/auth/logout', { method: 'POST', body: {} }).catch(() => {}); clearInterval(poll); showLogin(); };
+  $$('.tabs button').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+  $('#sos-filter').onchange = loadSOS;
+  $('#sos-reload').onclick = loadSOS;
+  $('#alert-form').onsubmit = onAlert;
+  $('#hotline-form').onsubmit = onHotline;
+  $('#staff-push-on').onclick = staffPushOn;
+  $('#push-test').onclick = async () => { try { await api('/admin/push/test', { method: 'POST', body: {} }); alert('ส่งแล้ว ตรวจดูการแจ้งเตือนบนเครื่องนี้'); } catch (e) { alert(e.message); } };
+  $('#auto-alerts').onchange = async (e) => { await api('/admin/settings/auto_alerts', { method: 'PUT', body: { value: e.target.checked ? 'on' : 'off' } }); };
+  $('#refresh-now').onclick = async () => { const r = await api('/admin/refresh', { method: 'POST', body: {} }); alert(JSON.stringify(r)); loadOverview(); };
+  $('#pw-form').onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api('/auth/password', { method: 'POST', body: { old_password: e.target.old_password.value, new_password: e.target.new_password.value } }); e.target.reset(); alert('เปลี่ยนรหัสผ่านแล้ว'); }
+    catch (err) { alert(err.message); }
+  };
+
+  try {
+    const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    if (r.ok) await start((await r.json()).user);
+    else showLogin();
+  } catch { showLogin(); }
+}
+main();

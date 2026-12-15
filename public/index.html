@@ -2,47 +2,179 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b4f8a">
+<meta name="description" content="ขอความช่วยเหลือ สายด่วน แผนที่ระดับน้ำ เรดาร์ฝน และแจ้งเตือนอุทกภัย จังหวัดนราธิวาส">
 <title>NARAPEO FLOOD CARE</title>
-<style>
-  :root { --blue:#0b4f8a; --red:#c62828; --bg:#f4f7fb; --text:#1b2733; --muted:#5b6b7b; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family: "Sarabun","Noto Sans Thai","Leelawadee UI",Tahoma,sans-serif; background:var(--bg); color:var(--text); }
-  header { background:var(--blue); color:#fff; padding:20px 16px; }
-  header h1 { margin:0; font-size:1.35rem; letter-spacing:.5px; }
-  header p { margin:4px 0 0; opacity:.85; font-size:.95rem; }
-  main { max-width:640px; margin:0 auto; padding:16px; }
-  .notice { background:#fff8e1; border-left:4px solid #f9a825; padding:12px 14px; border-radius:6px; margin-bottom:16px; }
-  h2 { font-size:1.1rem; margin:20px 0 8px; }
-  ul { list-style:none; padding:0; margin:0; }
-  li a { display:flex; justify-content:space-between; align-items:center; gap:12px; background:#fff; border-radius:8px;
-         padding:12px 14px; margin-bottom:8px; text-decoration:none; color:inherit; box-shadow:0 1px 2px rgba(0,0,0,.06); }
-  li .phone { font-weight:700; font-size:1.2rem; color:var(--red); white-space:nowrap; }
-  li small { display:block; color:var(--muted); }
-  footer { text-align:center; color:var(--muted); font-size:.85rem; padding:24px 16px; }
-</style>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FLOOD CARE">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header>
-  <h1>NARAPEO FLOOD CARE</h1>
-  <p>ระบบรายงานสถานการณ์อุทกภัยและดินถล่ม จังหวัดนราธิวาส</p>
+<header class="top">
+  <div>
+    <h1>NARAPEO FLOOD CARE</h1>
+    <p>อุทกภัยและดินถล่ม จ.นราธิวาส</p>
+  </div>
+  <span id="net" class="net" hidden>ออฟไลน์</span>
 </header>
+
 <main>
-  <div class="notice">ระบบอยู่ระหว่างพัฒนา (ระยะที่ 0) ปุ่มขอความช่วยเหลือ แผนที่ และการแจ้งเตือนจะเปิดใช้ในระยะที่ 1</div>
-  <h2>สายด่วนฉุกเฉิน</h2>
-  <ul id="hotlines"><li>กำลังโหลด…</li></ul>
+  <!-- หน้าหลัก -->
+  <section id="page-home" class="page">
+    <button id="sos-btn" class="sos" type="button" aria-label="ขอความช่วยเหลือฉุกเฉิน">
+      <span class="sos-main">SOS</span>
+      <span class="sos-sub">กดเพื่อขอความช่วยเหลือ</span>
+    </button>
+    <div class="quick">
+      <a class="quick-call" href="tel:1784">📞 ปภ. 1784</a>
+      <a class="quick-call" href="tel:1669">🚑 1669</a>
+      <a class="quick-call" href="tel:191">🚓 191</a>
+    </div>
+
+    <div id="outbox" class="card warn" hidden></div>
+
+    <h2>ประกาศเตือนภัย</h2>
+    <div id="alerts"><p class="muted">กำลังโหลด…</p></div>
+
+    <h2>สถานการณ์น้ำ <small id="water-time" class="muted"></small></h2>
+    <div id="water-summary" class="stats"></div>
+    <div id="water-top"></div>
+
+    <h2>ฝนสะสม 24 ชม. <small id="rain-time" class="muted"></small></h2>
+    <div id="rain-top"></div>
+    <p class="src">ข้อมูล: คลังข้อมูลน้ำแห่งชาติ (ThaiWater) สสน. · ประกาศ: ศูนย์ฯ จังหวัด</p>
+  </section>
+
+  <!-- แผนที่ -->
+  <section id="page-map" class="page" hidden>
+    <div class="map-tools">
+      <label><input type="checkbox" id="lyr-water" checked> ระดับน้ำ</label>
+      <label><input type="checkbox" id="lyr-rain" checked> ฝน 24 ชม.</label>
+      <button type="button" id="locate" class="btn small">📍 ตำแหน่งฉัน</button>
+    </div>
+    <div id="map"></div>
+    <div class="legend">
+      <span><i style="background:#2e7d32"></i>ปกติ</span>
+      <span><i style="background:#f9a825"></i>น้ำมาก ≥70%</span>
+      <span><i style="background:#ef6c00"></i>ใกล้ล้น ≥90%</span>
+      <span><i style="background:#c62828"></i>ล้นตลิ่ง ≥100%</span>
+      <span><i class="rain"></i>ฝน (ขนาดตามปริมาณ)</span>
+    </div>
+  </section>
+
+  <!-- เรดาร์และข้อมูล -->
+  <section id="page-info" class="page" hidden>
+    <div class="tabs" role="tablist">
+      <button type="button" data-sub="radar" class="on">เรดาร์ฝน</button>
+      <button type="button" data-sub="nf-map">ระดับน้ำชายแดนใต้</button>
+      <button type="button" data-sub="nf-route">เส้นทางน้ำท่วม</button>
+    </div>
+    <div id="sub-radar" class="sub">
+      <p class="muted">เรดาร์ตรวจอากาศนราธิวาส รัศมี 240 กม. (กรมอุตุนิยมวิทยา) <span id="radar-time"></span></p>
+      <img id="radar-img" alt="ภาพเรดาร์ฝนนราธิวาส" src="/api/radar/nrt.jpg">
+      <p><a href="https://weather.tmd.go.th/nrtloop.php" target="_blank" rel="noopener">ดูภาพเคลื่อนไหว (เว็บกรมอุตุฯ)</a> ·
+         <a href="https://www.tmd.go.th/forecast/province" target="_blank" rel="noopener">พยากรณ์อากาศรายจังหวัด</a></p>
+    </div>
+    <div id="sub-nf-map" class="sub" hidden>
+      <iframe data-src="https://naraflood.com/map" title="ระดับน้ำชายแดนภาคใต้ naraflood.com" loading="lazy"></iframe>
+      <p class="src">ที่มา: <a href="https://naraflood.com/map" target="_blank" rel="noopener">naraflood.com/map</a></p>
+    </div>
+    <div id="sub-nf-route" class="sub" hidden>
+      <iframe data-src="https://naraflood.com/route" title="เส้นทางน้ำท่วม naraflood.com" loading="lazy"></iframe>
+      <p class="src">ที่มา: <a href="https://naraflood.com/route" target="_blank" rel="noopener">naraflood.com/route</a></p>
+    </div>
+  </section>
+
+  <!-- สายด่วน -->
+  <section id="page-hotlines" class="page" hidden>
+    <h2>สายด่วน <small class="muted">กดเพื่อโทร · ใช้ได้แม้ออฟไลน์</small></h2>
+    <select id="hotline-district" aria-label="เลือกอำเภอ"><option value="">ทุกอำเภอ</option></select>
+    <ul id="hotlines" class="hotlines"></ul>
+  </section>
+
+  <!-- ตั้งค่า -->
+  <section id="page-settings" class="page" hidden>
+    <h2>การแจ้งเตือน</h2>
+    <div class="card">
+      <p id="push-status" class="muted">กำลังตรวจสอบ…</p>
+      <div id="ios-guide" class="ios" hidden>
+        บน iPhone/iPad ต้อง <b>ติดตั้งแอปลงหน้าจอ</b> ก่อน จึงจะรับแจ้งเตือนได้:<br>
+        กดปุ่ม <b>แชร์</b> (สี่เหลี่ยมมีลูกศรขึ้น) → <b>เพิ่มไปยังหน้าจอโฮม</b> → เปิดแอปจากไอคอน แล้วกลับมาหน้านี้
+      </div>
+      <label class="row"><input type="checkbox" id="pref-alerts" checked> รับประกาศเตือนภัย</label>
+      <p class="muted">อำเภอที่ต้องการรับแจ้งเตือน (ไม่เลือก = ทั้งจังหวัด)</p>
+      <div id="pref-districts" class="chips"></div>
+      <div class="row gap">
+        <button type="button" id="push-on" class="btn">เปิดการแจ้งเตือน</button>
+        <button type="button" id="push-off" class="btn ghost" hidden>ปิดการแจ้งเตือน</button>
+      </div>
+    </div>
+
+    <h2>ติดตั้งแอป</h2>
+    <div class="card">
+      <p>ติดตั้งลงหน้าจอเพื่อเปิดได้ทันที และใช้งานสายด่วน/ข้อมูลล่าสุดได้แม้ไม่มีอินเทอร์เน็ต</p>
+      <button type="button" id="install" class="btn" hidden>ติดตั้งแอป</button>
+      <p id="install-done" class="muted" hidden>ติดตั้งแล้ว ✓</p>
+    </div>
+
+    <h2>ข้อมูลของฉัน (สำหรับ SOS)</h2>
+    <div class="card">
+      <label>ชื่อ <input id="me-name" autocomplete="name" maxlength="100"></label>
+      <label>เบอร์โทร <input id="me-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20"></label>
+      <p class="muted">เก็บไว้ในเครื่องนี้เท่านั้น ใช้เติมแบบฟอร์ม SOS อัตโนมัติ</p>
+    </div>
+
+    <p class="src">สำนักงานศึกษาธิการจังหวัดนราธิวาส · <a href="/admin.html">สำหรับเจ้าหน้าที่</a></p>
+  </section>
 </main>
-<footer>สำนักงานศึกษาธิการจังหวัดนราธิวาส</footer>
-<script>
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  fetch('/api/hotlines').then(r => r.json()).then(({ hotlines }) => {
-    document.getElementById('hotlines').innerHTML = hotlines.map(h =>
-      `<li><a href="tel:${esc(h.phone)}"><span>${esc(h.name)}<small>${esc(h.category)}</small></span><span class="phone">${esc(h.phone)}</span></a></li>`
-    ).join('');
-  }).catch(() => {
-    document.getElementById('hotlines').innerHTML = '<li>โหลดข้อมูลไม่สำเร็จ</li>';
-  });
-</script>
+
+<nav class="tabbar">
+  <a href="#home" data-page="home"><span>🏠</span>หน้าหลัก</a>
+  <a href="#map" data-page="map"><span>🗺️</span>แผนที่</a>
+  <a href="#info" data-page="info"><span>📡</span>เรดาร์</a>
+  <a href="#hotlines" data-page="hotlines"><span>📞</span>สายด่วน</a>
+  <a href="#settings" data-page="settings"><span>⚙️</span>ตั้งค่า</a>
+</nav>
+
+<!-- แบบฟอร์ม SOS -->
+<dialog id="sos-dlg">
+  <form id="sos-form" method="dialog">
+    <h2>🆘 ขอความช่วยเหลือ</h2>
+    <p id="gps" class="gps">กำลังหาตำแหน่ง…</p>
+    <label>เบอร์โทรติดต่อกลับ <input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required></label>
+    <label>ชื่อ <input name="name" autocomplete="name" maxlength="100"></label>
+    <label>จำนวนคนที่ต้องการความช่วยเหลือ <input name="people_count" type="number" min="1" max="999" value="1"></label>
+    <fieldset>
+      <legend>ต้องการ</legend>
+      <div id="needs" class="chips"></div>
+    </fieldset>
+    <label>รายละเอียด / จุดสังเกต <textarea name="note" rows="2" maxlength="500"></textarea></label>
+    <div class="row gap">
+      <button type="submit" class="btn danger big" value="send">ส่งขอความช่วยเหลือ</button>
+      <button type="button" class="btn ghost" id="sos-cancel">ยกเลิก</button>
+    </div>
+    <p class="muted">หากเร่งด่วนถึงชีวิต โทร <a href="tel:1669">1669</a> หรือ <a href="tel:191">191</a> ทันที</p>
+  </form>
+</dialog>
+
+<dialog id="sos-done">
+  <h2 id="sos-done-title"></h2>
+  <p id="sos-done-msg"></p>
+  <div class="col gap">
+    <a class="btn" href="tel:1784">โทร ปภ. 1784</a>
+    <a class="btn ghost" id="sos-sms" href="#">ส่งข้อความ (SMS) พร้อมพิกัดถึงญาติ/ผู้นำชุมชน</a>
+    <button type="button" class="btn ghost" id="sos-copy">คัดลอกข้อความพร้อมพิกัด</button>
+    <button type="button" class="btn ghost" id="sos-done-close">ปิด</button>
+  </div>
+</dialog>
+
+<script src="/queue.js"></script>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/app.js" type="module"></script>
 </body>
 </html>

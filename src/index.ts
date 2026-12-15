@@ -1,29 +1,26 @@
 import { Hono } from 'hono';
+import type { AppEnv, Env } from './types';
+import { sameOrigin } from './lib/auth';
+import { processPushJobs } from './lib/push';
+import { refreshSources } from './lib/sources';
+import pub from './routes/public';
+import { adminRoutes, authRoutes } from './routes/admin';
 
-export interface Env {
-  DB: D1Database;
-  KV: KVNamespace;
-  IMAGES: R2Bucket;
-  ASSETS: Fetcher;
-  APP_NAME: string;
-  DEFAULT_PROVINCE: string;
-  MAP_CENTER: string;
-  RISK_CM: string;
-  SEVERE_CM: string;
-  VAPID_PUBLIC_KEY?: string;
-  VAPID_PRIVATE_JWK?: string;
-  SESSION_SECRET?: string;
-}
+const app = new Hono<AppEnv>();
 
-const app = new Hono<{ Bindings: Env }>();
-
+app.use('/api/*', sameOrigin);
 app.use('/api/*', async (c, next) => {
   await next();
-  c.header('Cache-Control', 'no-store');
+  if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
   c.header('X-Content-Type-Options', 'nosniff');
 });
 
-// ตรวจสุขภาพระบบ: เช็กว่า binding ทุกตัวใช้งานได้ (ไม่เปิดเผยค่าลับ)
+app.onError((err, c) => {
+  console.error('api_error', c.req.method, c.req.path, err);
+  return c.json({ error: 'server_error', message: 'เกิดข้อผิดพลาดในระบบ' }, 500);
+});
+
+// ตรวจสุขภาพระบบ
 app.get('/api/health', async (c) => {
   const checks: Record<string, string> = {};
   try {
@@ -50,28 +47,25 @@ app.get('/api/health', async (c) => {
   return c.json({ ok, app: c.env.APP_NAME, time: new Date().toISOString(), checks }, ok ? 200 : 503);
 });
 
-// ค่าตั้งต้นที่หน้าเว็บต้องใช้
-app.get('/api/config', (c) => {
-  const [lat, lng] = c.env.MAP_CENTER.split(',').map(Number);
-  return c.json({
-    appName: c.env.APP_NAME,
-    province: c.env.DEFAULT_PROVINCE,
-    mapCenter: { lat, lng },
-    thresholds: { riskCm: Number(c.env.RISK_CM), severeCm: Number(c.env.SEVERE_CM) },
-    vapidPublicKey: c.env.VAPID_PUBLIC_KEY ?? null,
-  });
-});
-
-// สายด่วน (ใช้ได้ตั้งแต่ระยะที่ 0 เพื่อทดสอบ D1)
-app.get('/api/hotlines', async (c) => {
-  const { results } = await c.env.DB.prepare(
-    'SELECT id, name, phone, district, category FROM hotlines WHERE active = 1 ORDER BY sort_order, name'
-  ).all();
-  return c.json({ hotlines: results });
-});
-
+app.route('/api', pub);
+app.route('/api/auth', authRoutes);
+app.route('/api/admin', adminRoutes);
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
 export default {
   fetch: app.fetch,
+  async scheduled(event, env, ctx) {
+    // ทุก 10 นาที: ดึงข้อมูลภายนอก / ทุกนาที: ส่ง Push ที่ค้างในคิว
+    if (event.cron === '*/10 * * * *') {
+      ctx.waitUntil(
+        refreshSources(env).then(async (r) => {
+          console.log('refresh', JSON.stringify(r));
+          await env.DB.prepare("DELETE FROM cache WHERE expires_at IS NOT NULL AND expires_at < strftime('%Y-%m-%dT%H:%M:%fZ','now')").run();
+          await processPushJobs(env);
+        })
+      );
+    } else {
+      ctx.waitUntil(processPushJobs(env));
+    }
+  },
 } satisfies ExportedHandler<Env>;
