@@ -250,7 +250,11 @@ export async function getSchoolStatusBoard(ctx: Ctx, token: unknown, date: unkno
     else sum.none++;
     if (x.has_report) sum.reported++;
   }
-  return { date: d, place_type: pt, items, summary: sum };
+  // จำนวนหน่วยงานในทะเบียนแยกประเภท (สำหรับปุ่มเลือกประเภท) — ประเภทที่เลือกใช้ยอดเดียวกับ "ทั้งหมด"
+  const typeCounts: Record<string, number> = Object.fromEntries(PLACE_TYPES.map((t) => [t, 0]));
+  for (const x of schoolsAll) if (x.active && (!p || norm(x.province) === p)) typeCounts[placeTypeOf(x)] = (typeCounts[placeTypeOf(x)] || 0) + 1;
+  typeCounts[pt] = items.length;
+  return { date: d, place_type: pt, items, summary: sum, typeCounts };
 }
 
 /* ---------------- การแจ้งเตือน ---------------- */

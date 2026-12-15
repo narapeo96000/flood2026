@@ -1309,6 +1309,7 @@
   .sb-tot b { display: block; font-family: 'Prompt','Sarabun',sans-serif; font-size: 20px; }
   .sb-tot span { font-size: 12.5px; color: var(--text-secondary); }
   .sb-types { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+  .sb-type-n { font-weight: 500; opacity: .85; font-variant-numeric: tabular-nums; }
   .sb-tools { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
   .sb-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
   /* แท็บย่อยในเมนู รายงานน้ำท่วม (รายงานทั้งหมด / สถานะโรงเรียน) */
@@ -4334,7 +4335,7 @@ function loadSchoolStatusesNow() {
   var reqType = SB.type;
   callServer('getSchoolStatusBoard', APP.token, date, APP.isPublic ? (APP.myProvince || '') : '', reqType).then(function(res) {
     if (seq !== _statusSeq) return;
-    SB.date = res.date; SB.items = res.items || []; SB.totals = (res.summary && res.summary.totals) || null;
+    SB.date = res.date; SB.items = res.items || []; SB.totals = (res.summary && res.summary.totals) || null; SB.typeCounts = res.typeCounts || SB.typeCounts || null;
     fillDistrictFilter();
     renderStatusBoard();
   }).catch(function(err) {
@@ -4375,7 +4376,8 @@ function renderStatusBoard() {
   var types = $('#sb-types');
   if (types) types.innerHTML = PLACE_TYPES.map(function(t) {
     return '<button type="button" class="sub-tab' + (t === T ? ' active' : '') + '" aria-pressed="' + (t === T) + '" onclick="setStatusType(' + jsArg(t) + ')">' +
-      '<i class="fas ' + PLACE_ICON[t] + '"></i> ' + escapeHtml(t) + '</button>';
+      '<i class="fas ' + PLACE_ICON[t] + '"></i> ' + escapeHtml(t) +
+      (SB.typeCounts && SB.typeCounts[t] != null ? ' <span class="sb-type-n">(' + formatNumber(SB.typeCounts[t]) + ')</span>' : '') + '</button>';
   }).join('');
   var ttl = $('#sb-title'); if (ttl) ttl.textContent = 'สถานะ' + noun;
   var help = $('#sb-help-text');
