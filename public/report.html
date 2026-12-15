@@ -5,7 +5,9 @@
   <!-- ระบบรายงานน้ำท่วม: ย้ายจาก Google Apps Script มาใช้ Cloudflare Worker (/api/rpc) — ต้นฉบับอยู่ที่ legacy/gas/Index.html -->
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#0b3b66">
-  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="icon" href="/icons/favicon-48.png" type="image/png" sizes="48x48">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&family=Prompt:wght@500;600;700&family=Charm:wght@700&display=swap" rel="stylesheet">
   <link href="/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -889,8 +891,8 @@
   .brand-mark {
     width: 76px; height: 76px; margin: 0 auto 12px; border-radius: 24px;
     display: flex; align-items: center; justify-content: center; font-size: 34px; color: #fff;
-    background: linear-gradient(135deg, #22d3ee 0%, #6366f1 55%, #a855f7 100%);
-    box-shadow: 0 0 0 4px rgba(255,255,255,.06), 0 10px 30px rgba(99,102,241,.55), inset 0 2px 8px rgba(255,255,255,.35);
+    overflow: hidden; background: none;
+    box-shadow: 0 0 0 4px rgba(255,255,255,.06), 0 10px 30px rgba(20,120,140,.5);
   }
   .sidebar-header h2 { font-family: 'Prompt', 'Sarabun', sans-serif; font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: .2px; }
   .brand-pill {
@@ -1030,7 +1032,8 @@
   .login-wrapper { background: transparent; }
   .login-wrapper::before { display: none; }
   .login-card { background: rgba(22,27,72,.85); border: 1px solid var(--border); backdrop-filter: var(--glass); }
-  .login-card .logo-area .logo-icon { background: linear-gradient(135deg, #22d3ee, #6366f1 55%, #a855f7); box-shadow: 0 10px 30px rgba(99,102,241,.5); }
+  .login-card .logo-area .logo-icon { background: none; box-shadow: 0 10px 30px rgba(20,120,140,.45); overflow: hidden; }
+  .logo-icon img, .brand-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .login-card .logo-area h1 { color: var(--text); font-family: 'Prompt', 'Sarabun', sans-serif; }
 
   /* ====================== Dashboard ====================== */
@@ -1186,6 +1189,7 @@
   }
   .app-footer b { color: var(--text); }
   .footer-brand i { color: #22d3ee; margin-right: 4px; }
+  .footer-logo { width: 18px; height: 18px; border-radius: 5px; vertical-align: -3px; margin-right: 4px; }
   .app-footer .sep { margin: 0 8px; opacity: .5; }
 
   /* ---------- เลือกสังกัด ---------- */
@@ -1408,7 +1412,7 @@
   <div class="login-wrapper">
     <div class="login-card">
       <div class="logo-area">
-        <div class="logo-icon"><i class="fas fa-water"></i></div>
+        <div class="logo-icon"><img src="/icons/logo.png" alt="FLOOD CARE"></div>
         <h1>ระบบรายงานอุทกภัย</h1>
         <p>FLOOD CARE</p>
       </div>
@@ -1448,7 +1452,7 @@
     <!-- Sidebar -->
     <nav class="sidebar">
       <div class="sidebar-header">
-        <div class="brand-mark"><i class="fas fa-house-flood-water"></i></div>
+        <div class="brand-mark"><img src="/icons/logo.png" alt="FLOOD CARE"></div>
         <h2>ระบบรายงาน<br>อุทกภัย</h2>
         <span class="brand-pill">FLOOD CARE</span>
       </div>
@@ -2168,7 +2172,7 @@
 
       </div><!-- / content-area -->
       <footer class="app-footer">
-        <div class="footer-brand"><i class="fas fa-house-flood-water"></i> <b>ระบบรายงานอุทกภัย FLOOD CARE</b> <span class="sep">|</span> รายงานไว ช่วยเหลือทัน</div>
+        <div class="footer-brand"><img class="footer-logo" src="/icons/logo.png" alt=""> <b>ระบบรายงานอุทกภัย FLOOD CARE</b> <span class="sep">|</span> รายงานไว ช่วยเหลือทัน</div>
         <div class="footer-credit">สร้างโดย <b>NaRaPeO</b></div>
       </footer>
     </div><!-- / main-content -->
