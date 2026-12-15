@@ -77,9 +77,10 @@ schools.post('/import', async (c) => {
     const a = affs.find((a) => a.id === x || a.short_name === x || a.name === x);
     return a ? a.id : null;
   };
-  const existing = (await db.prepare('SELECT id, school_code, name, district FROM schools').all<any>()).results;
+  const existing = (await db.prepare('SELECT id, school_code, name, district, place_type FROM schools').all<any>()).results;
   const byCode = new Map(existing.filter((s) => s.school_code).map((s) => [s.school_code, s.id]));
-  const byName = new Map(existing.map((s) => [s.name + '|' + (s.district || ''), s.id]));
+  // ชื่อ+อำเภอ จับคู่เฉพาะประเภทเดียวกัน (โรงเรียนกับมัสยิดชื่อซ้ำกันได้)
+  const byName = new Map(existing.map((s) => [(s.place_type || 'โรงเรียน') + '|' + s.name + '|' + (s.district || ''), s.id]));
 
   const get = (r: string[], k: string) => (idx[k] >= 0 ? String(r[idx[k]] ?? '').trim() : '');
   const stmts: D1PreparedStatement[] = [];
@@ -99,7 +100,7 @@ schools.post('/import', async (c) => {
     const lat = Number(get(r, 'lat')), lng = Number(get(r, 'lng'));
     const okLL = lat >= 5 && lat <= 21 && lng >= 97 && lng <= 106;
     const address = get(r, 'address').slice(0, 300) || null;
-    const id = (code && byCode.get(code)) || byName.get(name + '|' + (district || ''));
+    const id = (code && byCode.get(code)) || byName.get(pt + '|' + name + '|' + (district || ''));
     if (id) {
       stmts.push(db.prepare(
         `UPDATE schools SET name = ?, school_code = COALESCE(?, school_code), district = COALESCE(?, district),
@@ -114,7 +115,7 @@ schools.post('/import', async (c) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
       ).bind(nid, name, code, pt, affFinal, c.env.DEFAULT_PROVINCE, district, address, okLL ? lat : null, okLL ? lng : null));
       if (code) byCode.set(code, nid);
-      byName.set(name + '|' + (district || ''), nid);
+      byName.set(pt + '|' + name + '|' + (district || ''), nid);
       added++;
     }
   }
@@ -160,7 +161,8 @@ schools.post('/gdcatalog', async (c) => {
   const iYear = col('ปี'), iGroup = col('สังกัด'), iAgency = col('หน่วยงาน'), iName = col('สถานศึกษา'), iDist = col('อำเภอ'), iStu = col('จำนวนนักเรียน');
   if (iName < 0 || iDist < 0) return c.json({ message: 'รูปแบบไฟล์ GD-Catalog เปลี่ยนไป (ไม่พบคอลัมน์ สถานศึกษา/อำเภอ)' }, 502);
 
-  const existing = (await db.prepare('SELECT id, name, district FROM schools').all<any>()).results;
+  // จับคู่เฉพาะโรงเรียน/ศพด. — มัสยิดที่ชื่อเดียวกับโรงเรียน (เช่น "บ้านโคกศิลา") ต้องไม่ถูกแปลงเป็นโรงเรียน
+  const existing = (await db.prepare("SELECT id, name, district FROM schools WHERE place_type IN ('โรงเรียน', 'ศพด.')").all<any>()).results;
   const byKey = new Map(existing.map((s) => [schoolKey(s.name, s.district), s.id]));
   const stmts: D1PreparedStatement[] = [];
   let added = 0, updated = 0, skipped = 0, year = '';
@@ -214,21 +216,43 @@ schools.post('/gdcatalog-mosques', async (c) => {
   if (iName < 0 || iDist < 0) return c.json({ message: 'รูปแบบไฟล์ GD-Catalog เปลี่ยนไป (ไม่พบคอลัมน์ ชื่อมัสยิด/อำเภอ)' }, 502);
 
   const existing = (await db.prepare("SELECT id, name, district, school_code FROM schools WHERE place_type = 'มัสยิด'").all<any>()).results;
-  const byCode = new Map(existing.filter((s) => s.school_code).map((s) => [s.school_code, s.id]));
-  const byKey = new Map(existing.map((s) => [schoolKey(s.name, s.district), s.id]));
+  // ต้นทาง: เลขทะเบียนซ้ำข้ามอำเภอได้ และชื่อมัสยิดซ้ำในอำเภอเดียวกันได้ → ระบุตัวตนด้วย เลขทะเบียน+ชื่อ+อำเภอ
+  const ident = (code: string | null, name: string, district: string) => (code || '') + '#' + schoolKey(name, district);
+  const byIdent = new Map(existing.filter((s) => s.school_code).map((s) => [ident(s.school_code, s.name, s.district), s.id]));
+  const noCode = new Map(existing.filter((s) => !s.school_code).map((s) => [schoolKey(s.name, s.district), s.id]));   // แถวที่สร้างจากรายงาน
+  const stmtsSeen = new Set<string>();
   const stmts: D1PreparedStatement[] = [];
   let added = 0, updated = 0, skipped = 0;
+  // ต้นทางมีเลขทะเบียนซ้ำข้ามอำเภอ แต่ school_code ต้องไม่ซ้ำ → รายการแรกใช้เลขเดิม รายการถัดไป (ตามลำดับต้นทาง) ต่อท้าย -2, -3
+  const codeSeen = new Map<string, Map<string, string>>();
+  const codeFor = (raw: string, name: string, district: string) => {
+    const base = normSchoolCode(raw.replace(/\//g, '-')).slice(0, 16);   // ทะเบียนเลขที่ 628/255 → 628-255
+    if (!base) return null;
+    const m = codeSeen.get(base) || new Map<string, string>();
+    codeSeen.set(base, m);
+    const k = schoolKey(name, district);
+    if (!m.has(k)) m.set(k, m.size ? `${base}-${m.size + 1}` : base);
+    return m.get(k)!;
+  };
   for (const r of rows.slice(1)) {
     const name = (r[iName] || '').trim().slice(0, 200);
     const district = (r[iDist] || '').trim().slice(0, 100);
     if (!name || !district) { skipped++; continue; }
-    const code = normSchoolCode(String(r[iReg] || '').replace(/\//g, '-')) || null;   // ทะเบียนเลขที่ 628/255 → 628-255
+    const code = codeFor(String(r[iReg] || ''), name, district);
     const sub = (r[iSub] || '').trim();
     const address = ((r[iAddr] || '').replace(/\s+/g, ' ').trim() || (sub ? 'ต.' + sub : '')).slice(0, 300) || null;
     const lat = Number(r[iLat]), lng = Number(r[iLng]);
     const okLL = lat >= 5 && lat <= 7.5 && lng >= 100.5 && lng <= 102.5;   // กรอบจังหวัดนราธิวาสโดยประมาณ
-    const id = (code && byCode.get(code)) || byKey.get(schoolKey(name, district));
+    const key = ident(code, name, district);
+    let id = byIdent.get(key);
+    if (!id) {   // แถวที่สร้างจากรายงาน (ยังไม่มีเลขทะเบียน) ชื่อ+อำเภอตรงกัน → เติมเลขทะเบียนให้
+      const nk = schoolKey(name, district);
+      id = noCode.get(nk);
+      if (id) { noCode.delete(nk); byIdent.set(key, id); }
+    }
+    if (id && stmtsSeen.has(id)) { skipped++; continue; }   // แถวซ้ำทุกช่องในต้นทาง
     if (id) {
+      stmtsSeen.add(id);
       stmts.push(db.prepare(
         `UPDATE schools SET name = ?, school_code = COALESCE(school_code, ?), district = ?, address = COALESCE(address, ?),
            lat = COALESCE(lat, ?), lng = COALESCE(lng, ?), source = COALESCE(source, 'gdcatalog'), active = 1 WHERE id = ?`
@@ -240,8 +264,8 @@ schools.post('/gdcatalog-mosques', async (c) => {
         `INSERT INTO schools (id, name, school_code, place_type, province, district, address, lat, lng, source, active)
          VALUES (?, ?, ?, 'มัสยิด', ?, ?, ?, ?, ?, 'gdcatalog', 1)`
       ).bind(nid, name, code, c.env.DEFAULT_PROVINCE, district, address, okLL ? lat : null, okLL ? lng : null));
-      if (code) byCode.set(code, nid);
-      byKey.set(schoolKey(name, district), nid);
+      byIdent.set(key, nid);
+      stmtsSeen.add(nid);
       added++;
     }
   }
