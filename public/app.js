@@ -123,9 +123,29 @@ async function loadThaiWater(force = false) {
 
 /* ---------------- หน้าหลัก ---------------- */
 
+const LEVEL_ICON = { severe: '🔴', warning: '🟠', watch: '🟡', info: 'ℹ️' };
+const LEVEL_RANK = { severe: 4, warning: 3, watch: 2, info: 1 };
+
+/** ประกาศเตือนภัย → ข้อความวิ่งบนสุดของเมนูสถานการณ์ (แตะป้ายเพื่อดูรายละเอียด) */
+function renderTicker(list) {
+  const box = $('#alert-ticker'), track = $('#ticker-track');
+  if (!box || !track) return;
+  if (!state.snapshot) { box.dataset.level = 'none'; track.innerHTML = '<span>ยังไม่มีข้อมูลประกาศ (ต้องเชื่อมต่ออินเทอร์เน็ตครั้งแรก)</span>'; track.classList.remove('run'); return; }
+  if (!list.length) { box.dataset.level = 'none'; track.innerHTML = '<span>✅ ไม่มีประกาศเตือนภัยในขณะนี้</span>'; track.classList.remove('run'); return; }
+  box.dataset.level = list.reduce((m, a) => ((LEVEL_RANK[a.level] || 0) > (LEVEL_RANK[m] || 0) ? a.level : m), 'info');
+  const items = list.map((a) => `<span class="t-item">${LEVEL_ICON[a.level] || 'ℹ️'} <b>${esc(a.title)}</b>` +
+    `${a.message ? ' — ' + esc(a.message) : ''} <small>(${a.districts?.length ? 'อ.' + a.districts.map(esc).join(', ') : 'ทั้งจังหวัด'} · ${esc(thTime(a.created_at))})</small></span>`).join('<span class="t-sep">•</span>');
+  // ใส่ 2 ชุดต่อกันเพื่อให้วิ่งวนต่อเนื่อง (ชุดที่ 2 ซ่อนจากโปรแกรมอ่านหน้าจอ)
+  track.innerHTML = `<span class="t-set">${items}</span><span class="t-set" aria-hidden="true">${items}</span>`;
+  track.classList.add('run');
+  const w = track.firstElementChild.scrollWidth;
+  track.style.setProperty('--ticker-dur', Math.max(15, Math.round(w / 60)) + 's');   // ~60 px/วินาที
+}
+
 function renderAlerts() {
   const el = $('#alerts');
   const list = state.snapshot?.alerts ?? [];
+  renderTicker(list);
   if (!state.snapshot) { el.innerHTML = '<p class="muted">ยังไม่มีข้อมูล (ต้องเชื่อมต่ออินเทอร์เน็ตครั้งแรก)</p>'; return; }
   if (!list.length) { el.innerHTML = '<div class="card"><p class="muted" style="margin:0">ไม่มีประกาศเตือนภัยในขณะนี้</p></div>'; return; }
   el.innerHTML = list.map((a) => `
@@ -563,6 +583,11 @@ async function main() {
   $('#install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('#install').hidden = true; } };
   if (isStandalone) $('#install-done').hidden = false;
 
+  $('#ticker-toggle').onclick = () => {
+    const d = $('#alerts'), open = d.hidden;
+    d.hidden = !open;
+    $('#ticker-toggle').setAttribute('aria-expanded', String(open));
+  };
   addEventListener('hashchange', route);
   addEventListener('online', netStatus);
   addEventListener('offline', netStatus);

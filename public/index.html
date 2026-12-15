@@ -27,6 +27,12 @@
 <main>
   <!-- เมนู 1: รายงานสถานการณ์น้ำท่วม (หน้าแรก) -->
   <section id="page-report" class="page">
+    <!-- ประกาศเตือนภัย: ข้อความวิ่งบนสุด แตะเพื่อดูรายละเอียด -->
+    <div id="alert-ticker" class="ticker" data-level="none">
+      <button type="button" class="ticker-label" id="ticker-toggle" aria-expanded="false" aria-controls="alerts">📢 ประกาศเตือนภัย</button>
+      <div class="ticker-viewport" aria-live="polite"><div class="ticker-track" id="ticker-track"><span>กำลังโหลด…</span></div></div>
+    </div>
+    <div id="alerts" class="alerts-detail" hidden></div>
     <div class="sit-head">
       <h2>รายงานสถานการณ์น้ำท่วม <small>จ.นราธิวาส</small></h2>
       <small id="flood-time" class="muted"></small>
@@ -56,6 +62,15 @@
       <span><i style="background:#c62828"></i>ล้นตลิ่ง</span>
     </div>
 
+
+    <h2>สถานการณ์น้ำ <small id="water-time" class="muted"></small></h2>
+    <div id="water-summary" class="stats"></div>
+    <div id="water-top"></div>
+
+    <h2>ฝนสะสม 24 ชม. <small id="rain-time" class="muted"></small></h2>
+    <div id="rain-top"></div>
+    <p class="src">ข้อมูล: คลังข้อมูลน้ำแห่งชาติ (ThaiWater) สสน. · ประกาศเตือนภัย: ศูนย์ฯ จังหวัด</p>
+
     <h2>รายงานล่าสุด <small class="muted">เฉพาะรายงานที่รับเรื่องแล้ว</small></h2>
     <ul id="flood-list" class="list"></ul>
     <p class="src">ข้อมูล: รายงานจากโรงเรียน ศพด. ปอเนาะ ตาดีกา มัสยิด วัด · ระดับน้ำ/ฝน: ThaiWater สสน.</p>
@@ -80,16 +95,6 @@
       <span class="muted">โรงเรียน · ศพด. · ปอเนาะ · ตาดีกา · มัสยิด · วัด — ระดับน้ำ ความเสียหาย และสถานะการเรียนการสอน</span>
     </a>
 
-    <h2>ประกาศเตือนภัย</h2>
-    <div id="alerts"><p class="muted">กำลังโหลด…</p></div>
-
-    <h2>สถานการณ์น้ำ <small id="water-time" class="muted"></small></h2>
-    <div id="water-summary" class="stats"></div>
-    <div id="water-top"></div>
-
-    <h2>ฝนสะสม 24 ชม. <small id="rain-time" class="muted"></small></h2>
-    <div id="rain-top"></div>
-    <p class="src">ข้อมูล: คลังข้อมูลน้ำแห่งชาติ (ThaiWater) สสน. · ประกาศ: ศูนย์ฯ จังหวัด</p>
   </section>
 
   <!-- เรดาร์และข้อมูล -->
