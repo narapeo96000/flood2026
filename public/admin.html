@@ -38,6 +38,7 @@
       <button type="button" data-tab="sos" class="on">SOS <span id="sos-count" class="badge" hidden></span></button>
       <button type="button" data-tab="alerts">ประกาศเตือนภัย</button>
       <button type="button" data-tab="hotlines" data-role="admin">สายด่วน</button>
+      <button type="button" data-tab="regs" data-role="admin">คำขอลงทะเบียน <span id="reg-count" class="badge" hidden></span></button>
       <button type="button" data-tab="system">ระบบ</button>
     </div>
 
@@ -99,6 +100,16 @@
         <div class="row gap"><button class="btn" type="submit">บันทึก</button><button class="btn ghost" type="reset">ล้าง</button></div>
       </form>
       <table class="tbl"><thead><tr><th>ชื่อ</th><th>เบอร์</th><th>อำเภอ</th><th>หมวด</th><th></th></tr></thead><tbody id="hotline-rows"></tbody></table>
+    </section>
+
+    <!-- คำขอลงทะเบียน -->
+    <section id="tab-regs" class="tab" hidden>
+      <div class="card">
+        <h2>คำขอลงทะเบียนด้วย LINE</h2>
+        <p class="muted">ตรวจตัวตน กำหนดบทบาท สังกัด อำเภอ แล้วกดอนุมัติ ผู้ขอจะเข้าสู่ระบบด้วย LINE ได้ทันที
+          (จัดการผู้ใช้ทั้งหมด/ผูกสถานศึกษา ที่ <a href="/report">ระบบรายงาน</a> → จัดการผู้ใช้)</p>
+      </div>
+      <div id="reg-list"></div>
     </section>
 
     <!-- ระบบ -->

@@ -50,6 +50,7 @@ function showTab(name) {
   if (name === 'sos') { loadSOS(); setTimeout(() => sosMap?.invalidateSize(), 50); }
   if (name === 'alerts') loadAlerts();
   if (name === 'hotlines') loadHotlines();
+  if (name === 'regs') loadRegs();
   if (name === 'system') loadOverview();
 }
 function applyRoles() {
@@ -177,6 +178,44 @@ async function onAlert(e) {
 
 /* ---------- สายด่วน ---------- */
 let hotlines = [];
+/* ---------- คำขอลงทะเบียน ---------- */
+const ROLE_TH = { reporter: 'ผู้รายงาน', school: 'สถานศึกษา/หน่วยงาน', affiliation: 'สังกัด', district: 'อำเภอ', province: 'จังหวัด' };
+async function loadRegs() {
+  const { users, affiliations } = await api('/admin/registrations');
+  const badge = $('#reg-count');
+  badge.textContent = users.length;
+  badge.hidden = !users.length;
+  const opt = (list, v) => list.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  const affs = [['', '-- ไม่ระบุ --'], ...affiliations.map((a) => [a.id, a.short_name || a.id])];
+  const dists = [['', '-- ไม่ระบุ --'], ...districts.map((d) => [d.name || d, d.name || d])];
+  $('#reg-list').innerHTML = users.map((u) => `<form class="card reg-item" data-id="${esc(u.id)}">
+      <h3>${esc(u.fullname)} <small class="muted">LINE: ${esc(u.line_name || '-')} · ${esc(thTime(u.created_at))}</small></h3>
+      <p>โทร ${esc(u.phone || '-')}</p>
+      <p class="muted">${esc(u.request_note || '')}</p>
+      <div class="grid2">
+        <label>บทบาท <select name="role">${opt(Object.entries(ROLE_TH), u.role)}</select></label>
+        <label>สังกัด <select name="affiliation_id">${opt(affs, u.affiliation_id || '')}</select></label>
+        <label>อำเภอ <select name="district">${opt(dists, u.district || '')}</select></label>
+      </div>
+      <div class="row gap"><button class="btn" data-act="approve">อนุมัติ</button><button class="btn ghost" data-act="reject">ไม่อนุมัติ</button></div>
+    </form>`).join('') || '<p class="muted card">ไม่มีคำขอที่รออนุมัติ</p>';
+  $$('.reg-item').forEach((f) => (f.onsubmit = (e) => e.preventDefault()));
+  $$('.reg-item [data-act]').forEach((b) => (b.onclick = async (e) => {
+    e.preventDefault();
+    const f = b.closest('form');
+    const act = b.dataset.act;
+    if (act === 'reject' && !confirm('ไม่อนุมัติคำขอนี้?')) return;
+    b.disabled = true;
+    try {
+      await api('/admin/registrations/' + encodeURIComponent(f.dataset.id), {
+        method: 'POST', body: { action: act, role: f.role.value, affiliation_id: f.affiliation_id.value, district: f.district.value },
+      });
+      alert(act === 'approve' ? 'อนุมัติแล้ว' : 'บันทึกแล้ว');
+      loadRegs();
+    } catch (err) { alert(err.message); b.disabled = false; }
+  }));
+}
+
 async function loadHotlines() {
   ({ hotlines } = await api('/admin/hotlines'));
   $('#hotline-rows').innerHTML = hotlines.map((h) => `<tr class="${h.active ? '' : 'off'}">
@@ -263,6 +302,7 @@ async function start(user) {
   applyRoles();
   if (!sosMap) initSosMap();
   showTab('sos');
+  if (me.role === 'admin') loadRegs().catch(() => {}); // แสดงจำนวนคำขอรออนุมัติบนแท็บ
   clearInterval(poll);
   poll = setInterval(() => { if (document.visibilityState === 'visible' && !$('#tab-sos').hidden) loadSOS(); }, 20000);
 }

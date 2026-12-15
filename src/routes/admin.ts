@@ -147,6 +147,46 @@ adminRoutes.post('/alerts/:id/expire', CAN_ALERT, async (c) => {
 });
 
 /* สายด่วน */
+/* ---------- คำขอลงทะเบียน (LINE) ---------- */
+const REG_ROLES = ['reporter', 'school', 'affiliation', 'district', 'province'];
+
+adminRoutes.get('/registrations', ADMIN_ONLY, async (c) => {
+  const [u, a] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, fullname, phone, role, affiliation_id, district, request_note, line_name, created_at
+       FROM users WHERE status = 'pending' ORDER BY created_at`
+    ).all(),
+    c.env.DB.prepare('SELECT id, name, short_name FROM affiliations ORDER BY sort_order, id').all(),
+  ]);
+  return c.json({ users: u.results, affiliations: a.results });
+});
+
+adminRoutes.post('/registrations/:id', ADMIN_ONLY, async (c) => {
+  const id = c.req.param('id');
+  const b = await c.req.json<any>().catch(() => ({}));
+  const u = await c.env.DB.prepare("SELECT id FROM users WHERE id = ? AND status = 'pending'").bind(id).first();
+  if (!u) return c.json({ message: 'ไม่พบคำขอ หรือดำเนินการไปแล้ว' }, 404);
+  const uid = c.get('session').uid;
+  if (b.action === 'reject') {
+    await c.env.DB.prepare("UPDATE users SET status = 'suspended', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").bind(id).run();
+    await audit(c.env.DB, uid, 'registration_reject', id);
+    return c.json({ ok: true });
+  }
+  if (b.action !== 'approve') return c.json({ message: 'คำสั่งไม่ถูกต้อง' }, 400);
+  const role = REG_ROLES.includes(b.role) ? b.role : null;
+  if (!role) return c.json({ message: 'กรุณาเลือกบทบาท' }, 400);
+  const aff = str(b.affiliation_id, 50) || null;
+  if (aff && !(await c.env.DB.prepare('SELECT id FROM affiliations WHERE id = ?').bind(aff).first())) return c.json({ message: 'ไม่พบสังกัด' }, 400);
+  if (role === 'affiliation' && !aff) return c.json({ message: 'บทบาทสังกัดต้องเลือกสังกัด' }, 400);
+  const district = str(b.district, 100) || null;
+  if (role === 'district' && !district) return c.json({ message: 'บทบาทอำเภอต้องเลือกอำเภอ' }, 400);
+  await c.env.DB.prepare(
+    "UPDATE users SET status = 'active', role = ?, affiliation_id = ?, district = ?, session_version = session_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?"
+  ).bind(role, aff, district, id).run();
+  await audit(c.env.DB, uid, 'registration_approve', id, { role, aff, district });
+  return c.json({ ok: true });
+});
+
 adminRoutes.get('/hotlines', async (c) => {
   const { results } = await c.env.DB.prepare('SELECT * FROM hotlines ORDER BY sort_order, name').all();
   return c.json({ hotlines: results });
