@@ -1,5 +1,5 @@
 /* Auth, ผู้ใช้, ทะเบียนหน่วยงาน, จังหวัด/อำเภอ, ตั้งค่า (AuthService.gs + ReportService.gs ส่วนทะเบียน) */
-import { hashPassword, verifyPassword } from '../lib/auth';
+import { audit, hashPassword, verifyPassword } from '../lib/auth';
 import { randomToken, sha256Hex } from '../lib/util';
 import {
   ALLOWED_ROLES, DEFAULT_PLACE_TYPE, PLACE_TYPES, PW_MIN_LENGTH, type Ctx, blank, counterAdd, counterGet, isActive,
@@ -127,7 +127,7 @@ export async function getUsers(ctx: Ctx, token: unknown) {
 }
 
 export async function addUser(ctx: Ctx, token: unknown, data: any) {
-  await requireRole(ctx, token, ['admin']);
+  const admin = await requireRole(ctx, token, ['admin']);
   data = data || {};
   const uname = normUser(data.username);
   if (!uname) return { success: false, message: 'กรุณาระบุชื่อผู้ใช้' };
@@ -150,6 +150,7 @@ export async function addUser(ctx: Ctx, token: unknown, data: any) {
       str(data.email, 200) || null, str(data.phone, 20) || null, data.active === undefined || isActive(data.active) ? 'active' : 'suspended'
     )
     .run();
+  await audit(ctx.db, admin.userId, 'user_add', id, { role: data.role });
   return { success: true, id };
 }
 
@@ -196,6 +197,7 @@ export async function updateUser(ctx: Ctx, token: unknown, userId: unknown, data
   if (data.password) put('password_hash', await hashPassword(String(data.password)));
   if (sets.length) await ctx.db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();
   await bumpVersion(ctx, id); // ให้ผู้ใช้ล็อกอินใหม่เพื่อรับสิทธิ์ล่าสุด
+  if (sets.length) await audit(ctx.db, admin.userId, 'user_update', id, { fields: sets.map((x) => x.split(' ')[0]) });
   return { success: true };
 }
 
@@ -209,6 +211,7 @@ export async function deleteUser(ctx: Ctx, token: unknown, userId: unknown) {
     ctx.db.prepare('DELETE FROM users WHERE id = ?').bind(id),
   ]);
   if (!r[2].meta.changes) return { success: false, message: 'ไม่พบผู้ใช้' };
+  await audit(ctx.db, admin.userId, 'user_delete', id);
   return { success: true };
 }
 
