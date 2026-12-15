@@ -3868,10 +3868,10 @@ function openReportMenu(btn, ev) {
   KEBAB.el.setAttribute('aria-label', 'จัดการรายงาน ' + (r.school_name || ''));
   KEBAB.el.innerHTML =
     item('view', 'fa-eye', 'ดูรายงาน', true) +
-    item('edit', 'fa-pen-to-square', 'แก้ไขรายงาน', canEditReport(r), r.status === 'approved' ? 'รายงานอนุมัติแล้ว แก้ไขได้เฉพาะผู้ดูแลระบบ' : 'แก้ไขได้เฉพาะเจ้าของรายงานหรือผู้ดูแลระบบ') +
+    item('edit', 'fa-pen-to-square', 'แก้ไขรายงาน', canEditReport(r), r.status === 'approved' ? 'รับเรื่องรายงานแล้ว แก้ไขได้เฉพาะผู้ดูแลระบบ' : 'แก้ไขได้เฉพาะเจ้าของรายงานหรือผู้ดูแลระบบ') +
     (appr ? '<hr>' +
-      item('approve', 'fa-circle-check', 'อนุมัติรายงาน', r.status !== 'approved', 'อนุมัติแล้ว') +
-      item('reject', 'fa-circle-xmark', 'ไม่อนุมัติรายงาน', r.status !== 'rejected', 'ไม่อนุมัติแล้ว') : '') +
+      item('approve', 'fa-circle-check', 'รับเรื่องรายงาน', r.status !== 'approved', 'รับเรื่องแล้ว') +
+      item('reject', 'fa-circle-xmark', 'ไม่รับรายงาน', r.status !== 'rejected', 'ไม่รับรายงานแล้ว') : '') +
     (del ? '<hr>' + item('delete', 'fa-trash-can', 'ลบรายงาน', true) : '');
   // วางเมนูใต้ปุ่ม ชิดขวา และพลิกขึ้นถ้าล้นจอ
   KEBAB.el.hidden = false;
@@ -3974,13 +3974,13 @@ function editReport(id) {
 }
 
 function approveReportAction(id, status) {
-  var label = status === 'approved' ? 'อนุมัติ' : 'ไม่อนุมัติ';
-  confirmAction(label + 'รายงาน', 'คุณต้องการ' + label + 'รายงานนี้หรือไม่?').then(function(r) {
+  var label = status === 'approved' ? 'รับเรื่องรายงาน' : 'ไม่รับรายงาน';
+  confirmAction(label, 'คุณต้องการ' + label + 'นี้หรือไม่?').then(function(r) {
     if (r.isConfirmed) {
       showLoading('กำลังดำเนินการ...');
       callServer('approveReport', APP.token, id, status).then(function(res) {
         Swal.close();
-        if (res.success) { toast('success', label + 'รายงานแล้ว'); loadReports(); }
+        if (res.success) { toast('success', label + 'แล้ว'); loadReports(); }
         else toast('error', res.message);
       }).catch(function(err) { Swal.close(); toast('error', (err && err.message) || 'เกิดข้อผิดพลาด'); });
     }
