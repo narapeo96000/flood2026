@@ -40,6 +40,7 @@
       <button type="button" data-tab="sos" class="on">SOS <span id="sos-count" class="badge" hidden></span></button>
       <button type="button" data-tab="alerts">ประกาศเตือนภัย</button>
       <button type="button" data-tab="hotlines" data-role="admin">สายด่วน</button>
+      <button type="button" data-tab="schools" data-role="admin">สถานศึกษา</button>
       <button type="button" data-tab="regs" data-role="admin">คำขอลงทะเบียน <span id="reg-count" class="badge" hidden></span></button>
       <button type="button" data-tab="system">ระบบ</button>
     </div>
@@ -102,6 +103,29 @@
         <div class="row gap"><button class="btn" type="submit">บันทึก</button><button class="btn ghost" type="reset">ล้าง</button></div>
       </form>
       <table class="tbl"><thead><tr><th>ชื่อ</th><th>เบอร์</th><th>อำเภอ</th><th>หมวด</th><th></th></tr></thead><tbody id="hotline-rows"></tbody></table>
+    </section>
+
+    <!-- ทะเบียนสถานศึกษา -->
+    <section id="tab-schools" class="tab" hidden>
+      <div class="card">
+        <h2>ทะเบียนสถานศึกษา</h2>
+        <p id="school-summary" class="muted">กำลังโหลด…</p>
+      </div>
+      <form id="school-import" class="card">
+        <h2>นำเข้าจากไฟล์ CSV</h2>
+        <p class="muted">แถวแรกเป็นหัวคอลัมน์: <b>รหัสสถานศึกษา, ชื่อสถานศึกษา, อำเภอ, สังกัด, ประเภท, ละติจูด, ลองจิจูด</b>
+          (ต้องมีอย่างน้อย ชื่อสถานศึกษา) · สังกัดใช้ชื่อย่อ เช่น สพป.นธ 1 · บันทึกจาก Excel/Google Sheets เป็น CSV (UTF-8)
+          · รหัสซ้ำ = ปรับปรุงข้อมูลเดิม</p>
+        <input type="file" name="file" accept=".csv,text/csv" required>
+        <div class="row gap"><button class="btn" type="submit">นำเข้า</button></div>
+        <p id="school-import-result" class="muted"></p>
+      </form>
+      <div class="card">
+        <h2>สร้างจากรายงานเดิม</h2>
+        <p class="muted">เพิ่มสถานศึกษาจากชื่อ/รหัสที่ผู้รายงานกรอกไว้ แล้วผูกรายงานเข้ากับทะเบียน (ไม่ซ้ำกับที่มีอยู่)</p>
+        <button type="button" id="school-from-reports" class="btn ghost">สร้างจากรายงาน</button>
+        <p id="school-from-result" class="muted"></p>
+      </div>
     </section>
 
     <!-- คำขอลงทะเบียน -->

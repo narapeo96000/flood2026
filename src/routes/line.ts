@@ -65,6 +65,7 @@ line.get('/start', async (c) => {
   u.searchParams.set('state', state);
   u.searchParams.set('nonce', nonce);
   u.searchParams.set('scope', 'openid profile');
+  u.searchParams.set('bot_prompt', 'aggressive'); // ชวนเพิ่ม LINE OA เป็นเพื่อน (เมื่อผูก OA กับ channel นี้ใน Console) เพื่อรับแจ้งผลอนุมัติ
   return c.redirect(u.toString(), 302);
 });
 

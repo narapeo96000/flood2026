@@ -129,7 +129,9 @@ export const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
     const host = new URL(c.req.url).origin;
     if (origin && origin !== host) return c.json({ error: 'bad_origin' }, 403);
     const ct = c.req.header('content-type') || '';
-    if (c.req.method !== 'DELETE' && !ct.includes('application/json')) return c.json({ error: 'json_required' }, 415);
+    // /api/sync/* ใช้กุญแจ Bearer (ไม่ใช้ cookie) จึงไม่เสี่ยง CSRF และรับไฟล์รูปแบบ binary ได้
+    const bearerSync = new URL(c.req.url).pathname.startsWith('/api/sync/') && !!c.req.header('authorization');
+    if (c.req.method !== 'DELETE' && !bearerSync && !ct.includes('application/json')) return c.json({ error: 'json_required' }, 415);
   }
   await next();
 };

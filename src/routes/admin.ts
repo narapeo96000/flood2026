@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { audit, createSession, destroySession, hashPassword, readSession, requireRole, STAFF_ROLES, verifyPassword } from '../lib/auth';
 import { enqueuePush, processPushJobs } from '../lib/push';
+import { approvalMessage, linePush } from '../lib/linepush';
 import { refreshSources } from '../lib/sources';
 import { clientIp, newId, num, rateLimit, sha256Hex, str } from '../lib/util';
 
@@ -164,13 +165,15 @@ adminRoutes.get('/registrations', ADMIN_ONLY, async (c) => {
 adminRoutes.post('/registrations/:id', ADMIN_ONLY, async (c) => {
   const id = c.req.param('id');
   const b = await c.req.json<any>().catch(() => ({}));
-  const u = await c.env.DB.prepare("SELECT id FROM users WHERE id = ? AND status = 'pending'").bind(id).first();
+  const u = await c.env.DB.prepare("SELECT id, line_user_id FROM users WHERE id = ? AND status = 'pending'").bind(id).first<{ id: string; line_user_id: string | null }>();
+  const origin = new URL(c.req.url).origin;
   if (!u) return c.json({ message: 'ไม่พบคำขอ หรือดำเนินการไปแล้ว' }, 404);
   const uid = c.get('session').uid;
   if (b.action === 'reject') {
     await c.env.DB.prepare("UPDATE users SET status = 'suspended', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").bind(id).run();
     await audit(c.env.DB, uid, 'registration_reject', id);
-    return c.json({ ok: true });
+    const notified = await linePush(c.env, u.line_user_id, approvalMessage(c.env.APP_NAME, origin, false));
+    return c.json({ ok: true, notified });
   }
   if (b.action !== 'approve') return c.json({ message: 'คำสั่งไม่ถูกต้อง' }, 400);
   const role = REG_ROLES.includes(b.role) ? b.role : null;
@@ -184,7 +187,8 @@ adminRoutes.post('/registrations/:id', ADMIN_ONLY, async (c) => {
     "UPDATE users SET status = 'active', role = ?, affiliation_id = ?, district = ?, session_version = session_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?"
   ).bind(role, aff, district, id).run();
   await audit(c.env.DB, uid, 'registration_approve', id, { role, aff, district });
-  return c.json({ ok: true });
+  const notified = await linePush(c.env, u.line_user_id, approvalMessage(c.env.APP_NAME, origin, true, role));
+  return c.json({ ok: true, notified });
 });
 
 adminRoutes.get('/hotlines', async (c) => {

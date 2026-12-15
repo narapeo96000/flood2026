@@ -289,7 +289,7 @@ function b64ToBytes(b64: string) {
 }
 
 /** ตรวจ magic bytes ให้ตรงกับชนิดไฟล์ที่อ้าง */
-function sniff(b: Uint8Array) {
+export function sniff(b: Uint8Array) {
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
   if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';

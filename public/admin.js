@@ -51,6 +51,7 @@ function showTab(name) {
   if (name === 'alerts') loadAlerts();
   if (name === 'hotlines') loadHotlines();
   if (name === 'regs') loadRegs();
+  if (name === 'schools') loadSchools();
   if (name === 'system') loadOverview();
 }
 function applyRoles() {
@@ -178,6 +179,36 @@ async function onAlert(e) {
 
 /* ---------- สายด่วน ---------- */
 let hotlines = [];
+/* ---------- ทะเบียนสถานศึกษา ---------- */
+async function loadSchools() {
+  const s = await api('/admin/schools/summary');
+  $('#school-summary').textContent = `มีในทะเบียน ${s.total} แห่ง (มีรหัส ${s.with_code}) · รายงานที่ผูกกับทะเบียนแล้ว ${s.linked_reports}/${s.reports}`;
+}
+function initSchools() {
+  $('#school-import').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target, out = $('#school-import-result');
+    const file = f.file.files[0];
+    if (!file) return;
+    out.textContent = 'กำลังนำเข้า…';
+    try {
+      const r = await api('/admin/schools/import', { method: 'POST', body: { csv: await file.text() } });
+      out.textContent = `เพิ่ม ${r.added} · ปรับปรุง ${r.updated} · ข้าม ${r.skipped} · ผูกรายงาน ${r.linked}` + (r.errors.length ? ' · ' + r.errors.join(' / ') : '');
+      f.reset();
+      loadSchools();
+    } catch (err) { out.textContent = err.message; }
+  };
+  $('#school-from-reports').onclick = async () => {
+    const out = $('#school-from-result');
+    out.textContent = 'กำลังสร้าง…';
+    try {
+      const r = await api('/admin/schools/from-reports', { method: 'POST', body: {} });
+      out.textContent = `เพิ่ม ${r.added} แห่ง · ผูกรายงานด้วยรหัส ${r.linked}`;
+      loadSchools();
+    } catch (err) { out.textContent = err.message; }
+  };
+}
+
 /* ---------- คำขอลงทะเบียน ---------- */
 const ROLE_TH = { reporter: 'ผู้รายงาน', school: 'สถานศึกษา/หน่วยงาน', affiliation: 'สังกัด', district: 'อำเภอ', province: 'จังหวัด' };
 async function loadRegs() {
@@ -207,10 +238,10 @@ async function loadRegs() {
     if (act === 'reject' && !confirm('ไม่อนุมัติคำขอนี้?')) return;
     b.disabled = true;
     try {
-      await api('/admin/registrations/' + encodeURIComponent(f.dataset.id), {
+      const res = await api('/admin/registrations/' + encodeURIComponent(f.dataset.id), {
         method: 'POST', body: { action: act, role: f.role.value, affiliation_id: f.affiliation_id.value, district: f.district.value },
       });
-      alert(act === 'approve' ? 'อนุมัติแล้ว' : 'บันทึกแล้ว');
+      alert((act === 'approve' ? 'อนุมัติแล้ว' : 'บันทึกแล้ว') + (res.notified ? ' · แจ้งผู้ขอทาง LINE แล้ว' : ''));
       loadRegs();
     } catch (err) { alert(err.message); b.disabled = false; }
   }));
@@ -315,6 +346,7 @@ async function main() {
   $('#hotline-district-sel').innerHTML += districts.map((d) => `<option>${esc(d)}</option>`).join('');
 
   $('#login-form').onsubmit = onLogin;
+  initSchools();
   $('#logout').onclick = async () => {
     await api('/auth/logout', { method: 'POST', body: {} }).catch(() => {});
     localStorage.removeItem('flood_token');

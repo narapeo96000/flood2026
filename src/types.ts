@@ -20,6 +20,7 @@ export interface Env {
   LINE_CHANNEL_ID?: string;
   LINE_CHANNEL_SECRET?: string;
   SHEETS_SYNC_KEY?: string;
+  LINE_MESSAGING_TOKEN?: string;
 }
 
 export type AppEnv = {

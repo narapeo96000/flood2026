@@ -1,5 +1,6 @@
 /* Auth, ผู้ใช้, ทะเบียนหน่วยงาน, จังหวัด/อำเภอ, ตั้งค่า (AuthService.gs + ReportService.gs ส่วนทะเบียน) */
 import { audit, hashPassword, verifyPassword } from '../lib/auth';
+import { approvalMessage, linePush } from '../lib/linepush';
 import { randomToken, sha256Hex } from '../lib/util';
 import {
   ALLOWED_ROLES, DEFAULT_PLACE_TYPE, PLACE_TYPES, PW_MIN_LENGTH, type Ctx, blank, counterAdd, counterGet, isActive,
@@ -178,7 +179,7 @@ export async function updateUser(ctx: Ctx, token: unknown, userId: unknown, data
   if (id === admin.userId && ((data.role && data.role !== 'admin') || deactivating)) {
     return { success: false, message: 'ไม่สามารถลดสิทธิ์หรือปิดบัญชีของตนเองได้' };
   }
-  const row = await ctx.db.prepare('SELECT id FROM users WHERE id = ?').bind(id).first();
+  const row = await ctx.db.prepare('SELECT id, status, role, line_user_id FROM users WHERE id = ?').bind(id).first<any>();
   if (!row) return { success: false, message: 'ไม่พบผู้ใช้' };
 
   const sets: string[] = [];
@@ -198,6 +199,11 @@ export async function updateUser(ctx: Ctx, token: unknown, userId: unknown, data
   if (sets.length) await ctx.db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();
   await bumpVersion(ctx, id); // ให้ผู้ใช้ล็อกอินใหม่เพื่อรับสิทธิ์ล่าสุด
   if (sets.length) await audit(ctx.db, admin.userId, 'user_update', id, { fields: sets.map((x) => x.split(' ')[0]) });
+  // คำขอลงทะเบียนที่เพิ่งอนุมัติ/ไม่อนุมัติ → แจ้งทาง LINE (ถ้าตั้งค่า OA ไว้)
+  const newStatus = USER_STATUSES.includes(data.status) ? data.status : data.active !== undefined ? (isActive(data.active) ? 'active' : 'suspended') : row.status;
+  if (row.status === 'pending' && newStatus !== 'pending' && row.line_user_id) {
+    ctx.waitUntil(linePush(ctx.env, row.line_user_id, approvalMessage(ctx.env.APP_NAME, ctx.origin, newStatus === 'active', data.role || row.role)));
+  }
   return { success: true };
 }
 

@@ -7,7 +7,9 @@ import pub from './routes/public';
 import { adminRoutes, authRoutes } from './routes/admin';
 import rpc, { imageRoute } from './rpc';
 import line from './routes/line';
+import schoolsAdmin from './routes/schools';
 import { syncExport } from './rpc/dash';
+import { sniff } from './rpc/reports';
 import { safeEqual } from './lib/util';
 
 const app = new Hono<AppEnv>();
@@ -53,16 +55,52 @@ app.get('/api/health', async (c) => {
 
 app.route('/api', pub);
 app.route('/api/auth/line', line);
+app.route('/api/admin/schools', schoolsAdmin);
 app.route('/api/auth', authRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/rpc', rpc);
 
 // ซิงก์ข้อมูลรายงานลง Google Sheets: สคริปต์ใน Sheet เรียกด้วย Authorization: Bearer <SHEETS_SYNC_KEY>
-app.get('/api/sync/reports', async (c) => {
+app.use('/api/sync/*', async (c, next) => {
   const key = c.env.SHEETS_SYNC_KEY || '';
   const auth = c.req.header('authorization') || '';
   if (key.length < 32 || !safeEqual(auth, 'Bearer ' + key)) return c.json({ error: 'unauthorized' }, 401);
-  return c.json(await syncExport(c.env.DB));
+  await next();
+});
+app.get('/api/sync/reports', async (c) => c.json(await syncExport(c.env.DB)));
+
+// ย้ายรูปเดิมจาก Google Drive: สคริปต์ Apps Script (legacy/gas/MigrateImages.gs) ขอรายการโฟลเดอร์ แล้วส่งรูปทีละไฟล์
+app.get('/api/sync/image-folders', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT r.id AS report_id, r.legacy_image_folder_id AS folder_id,
+            (SELECT COUNT(*) FROM report_images i WHERE i.report_id = r.id) AS images
+     FROM reports r WHERE r.legacy_image_folder_id IS NOT NULL AND r.legacy_image_folder_id <> ''`
+  ).all();
+  const { results: done } = await c.env.DB.prepare('SELECT legacy_file_id FROM report_images WHERE legacy_file_id IS NOT NULL').all<{ legacy_file_id: string }>();
+  return c.json({ folders: results, imported: done.map((d) => d.legacy_file_id) });
+});
+app.post('/api/sync/images', async (c) => {
+  const reportId = String(c.req.header('x-report-id') || '');
+  const fileId = String(c.req.header('x-file-id') || '').slice(0, 100);
+  const name = decodeURIComponent(String(c.req.header('x-file-name') || 'image')).replace(/[^\w\u0E00-\u0E7F\- .]/g, '_').slice(0, 100);
+  if (!reportId || !fileId) return c.json({ ok: false, message: 'missing headers' }, 400);
+  const r = await c.env.DB.prepare('SELECT id FROM reports WHERE id = ?').bind(reportId).first();
+  if (!r) return c.json({ ok: false, message: 'report not found' }, 404);
+  if (await c.env.DB.prepare('SELECT id FROM report_images WHERE legacy_file_id = ?').bind(fileId).first()) return c.json({ ok: true, skipped: true });
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (!bytes.length || bytes.length > 15 * 1048576) return c.json({ ok: false, message: 'size' }, 400);
+  const type = sniff(bytes);
+  if (!type) return c.json({ ok: false, message: 'not an image' }, 400);
+  const id = crypto.randomUUID();
+  const key = `img/${id}`;
+  await c.env.IMAGES.put(key, bytes, {
+    httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' },
+    customMetadata: { report: reportId, legacy: fileId },
+  });
+  await c.env.DB.prepare(
+    'INSERT INTO report_images (id, report_id, r2_key, content_type, size, created_by, name, legacy_file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(id, reportId, key, type, bytes.length, 'migration', name, fileId).run();
+  return c.json({ ok: true, id });
 });
 app.route('/api/images', imageRoute);
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
