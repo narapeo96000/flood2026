@@ -48,6 +48,7 @@ const back = (c: Context<AppEnv>, path: string) => c.redirect(path, 302);
 line.get('/start', async (c) => {
   if (!configured(c)) return back(c, '/register.html?error=not_configured');
   const mode = c.req.query('mode') === 'link' ? 'link' : 'login';
+  const next = c.req.query('next') === 'admin' ? '/admin.html' : '/report'; // กลับไปหน้าที่กดมา (whitelist)
   let uid = '';
   if (mode === 'link') {
     const s = await readSession(c);
@@ -56,7 +57,7 @@ line.get('/start', async (c) => {
   }
   const state = randomToken(16);
   const nonce = randomToken(16);
-  await seal(c, STATE_COOKIE, { state, nonce, mode, uid }, 600);
+  await seal(c, STATE_COOKIE, { state, nonce, mode, uid, next }, 600);
   const u = new URL('https://access.line.me/oauth2/v2.1/authorize');
   u.searchParams.set('response_type', 'code');
   u.searchParams.set('client_id', c.env.LINE_CHANNEL_ID!);
@@ -70,7 +71,7 @@ line.get('/start', async (c) => {
 /* ---------- กลับจาก LINE ---------- */
 line.get('/callback', async (c) => {
   if (!configured(c)) return back(c, '/register.html?error=not_configured');
-  const st = await unseal<{ state: string; nonce: string; mode: string; uid: string }>(c, STATE_COOKIE);
+  const st = await unseal<{ state: string; nonce: string; mode: string; uid: string; next?: string }>(c, STATE_COOKIE);
   clear(c, STATE_COOKIE);
   if (c.req.query('error')) return back(c, '/register.html?error=cancelled');
   const code = c.req.query('code');
@@ -115,7 +116,7 @@ line.get('/callback', async (c) => {
     if (u.status !== 'active') return back(c, '/register.html?status=suspended');
     await createSession(c, u);
     await audit(db, u.id, 'login_line', u.id);
-    return back(c, '/report');
+    return back(c, st.next === '/admin.html' ? '/admin.html' : '/report');
   }
   // ยังไม่มีบัญชี → ไปหน้าลงทะเบียน (จำตัวตน LINE ไว้ 30 นาที)
   await seal(c, REG_COOKIE, { sub, name: String(id.name || '').slice(0, 100) }, 1800);

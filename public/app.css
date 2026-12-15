@@ -113,3 +113,4 @@ dialog h2 { margin-top: 0; }
 .leaflet-popup-content { font-family: inherit; font-size: .9rem; }
 
 .report-link { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; border-left: 4px solid var(--blue); }
+.line-login { display: block; text-align: center; background: #06c755; color: #fff; text-decoration: none; margin-top: 10px; }
