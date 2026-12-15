@@ -177,3 +177,12 @@ dialog h2 { margin-top: 0; }
   .ticker[data-level="severe"] .ticker-label { animation: none; }
 }
 .ticker-track:not(.run) { white-space: normal; padding: 6px 12px; font-size: .85rem; }
+
+/* ---------- นาฬิกาเวลาจริง ---------- */
+.live-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 2px 0 10px; padding: 8px 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: .92rem; font-weight: 600; color: var(--blue); }
+.lc-time { font-variant-numeric: tabular-nums; font-size: 1.05rem; letter-spacing: .5px; }
+.lc-sep { color: var(--muted); }
+.lc-dot { width: 8px; height: 8px; border-radius: 50%; background: #e53935; box-shadow: 0 0 0 0 rgba(229,57,53,.6); animation: lcPulse 2s infinite; }
+@keyframes lcPulse { 0% { box-shadow: 0 0 0 0 rgba(229,57,53,.55); } 70% { box-shadow: 0 0 0 7px rgba(229,57,53,0); } 100% { box-shadow: 0 0 0 0 rgba(229,57,53,0); } }
+@media (prefers-reduced-motion: reduce) { .lc-dot { animation: none; } }

@@ -559,6 +559,24 @@ function route() {
   scrollTo(0, 0);
 }
 
+/* ---------------- นาฬิกาเวลาจริง (เวลาประเทศไทย, ปี พ.ศ.) ---------------- */
+const TH_DATE = new Intl.DateTimeFormat('th-TH-u-ca-buddhist', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const TH_TIME = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+function tickClock() {
+  const now = new Date();
+  const d = $('#lc-date'), t = $('#lc-time');
+  if (!d || !t) return;
+  const ds = 'วัน' + TH_DATE.format(now).replace(/^วัน/, '').replace(/ที่\s*/, 'ที่ ').replace(/(\d{4})$/, 'พ.ศ. $1');
+  if (d.textContent !== ds) { d.textContent = ds; d.dateTime = now.toISOString().slice(0, 10); }
+  t.textContent = TH_TIME.format(now);
+  t.dateTime = now.toISOString();
+}
+function startClock() {
+  tickClock();
+  // ตั้งให้ตรงต้นวินาที แล้วเดินทุก 1 วินาที
+  setTimeout(() => { tickClock(); setInterval(tickClock, 1000); }, 1000 - (Date.now() % 1000));
+}
+
 function netStatus() {
   $('#net').hidden = navigator.onLine;
   if (navigator.onLine) { flushOutbox(); }
@@ -594,6 +612,7 @@ async function main() {
   renderAlerts(); renderHotlines(); renderWater(); renderRain();
   initInfo();
   initSettings();
+  startClock();
   route();
   netStatus();
   renderOutbox();
