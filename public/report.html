@@ -2,6 +2,7 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- ระบบรายงานน้ำท่วม: ย้ายจาก Google Apps Script มาใช้ Cloudflare Worker (/api/rpc) — ต้นฉบับอยู่ที่ legacy/gas/Index.html -->
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#0b3b66">
@@ -983,6 +984,35 @@
   .hamburger { color: var(--text); }
   .hamburger:hover { background: rgba(255,255,255,.08); }
 
+  /* ---------- Hamburger Menu (ทุกขนาดจอ) ---------- */
+  .hamburger { display: inline-flex !important; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 0; flex: none;
+    border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,.04); }
+  .hb-box { position: relative; width: 20px; height: 14px; display: block; }
+  .hb-box span { position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px; background: currentColor;
+    transition: transform .25s ease, opacity .2s ease, top .25s ease; }
+  .hb-box span:nth-child(1) { top: 0; }
+  .hb-box span:nth-child(2) { top: 6px; }
+  .hb-box span:nth-child(3) { top: 12px; }
+  .hamburger[aria-expanded="true"] .hb-box span:nth-child(1) { top: 6px; transform: rotate(45deg); }
+  .hamburger[aria-expanded="true"] .hb-box span:nth-child(2) { opacity: 0; transform: scaleX(.2); }
+  .hamburger[aria-expanded="true"] .hb-box span:nth-child(3) { top: 6px; transform: rotate(-45deg); }
+  /* จอใหญ่: ยุบแถบข้าง เนื้อหาเต็มจอ */
+  @media (min-width: 769px) {
+    .main-content { transition: margin-left .3s ease; }
+    body.sidebar-collapsed .sidebar { transform: translateX(-100%); box-shadow: none; visibility: hidden; transition: transform .3s ease, visibility 0s .3s; }
+    body.sidebar-collapsed .main-content { margin-left: 0; }
+  }
+  /* จอเล็ก: ลิ้นชักเลื่อนออก + ล็อกการเลื่อนหน้า */
+  @media (max-width: 768px) {
+    .sidebar { width: min(86vw, 300px); visibility: hidden; transition: transform .3s ease, visibility 0s .3s; }
+    .sidebar.open { visibility: visible; transition: transform .3s ease; }
+    body.drawer-open { overflow: hidden; }
+    .sidebar-overlay { backdrop-filter: blur(2px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hb-box span, .sidebar, .main-content { transition: none !important; }
+  }
+
   /* ---------- Generic surfaces ---------- */
   .card, .panel {
     background: var(--surface); border: 1px solid var(--border-light); border-radius: var(--radius);
@@ -1478,7 +1508,7 @@
     <div class="sidebar-overlay" onclick="closeSidebar()"></div>
 
     <!-- Sidebar -->
-    <nav class="sidebar">
+    <nav class="sidebar" id="app-sidebar" aria-label="เมนูหลัก">
       <div class="sidebar-header">
         <div class="brand-mark"><img src="/icons/logo.png" alt="FLOOD CARE"></div>
         <h2>ระบบรายงาน<br>อุทกภัย</h2>
@@ -1511,7 +1541,7 @@
       <!-- Top Bar -->
       <header class="top-bar">
         <div class="d-flex align-center" style="gap:12px;">
-          <button class="hamburger" onclick="toggleSidebar()" aria-label="เปิดเมนู"><i class="fas fa-bars"></i></button>
+          <button type="button" class="hamburger" id="hamburger" onclick="toggleSidebar()" aria-controls="app-sidebar" aria-expanded="false" aria-label="เปิดเมนู" title="เมนู (Ctrl+B)"><span class="hb-box" aria-hidden="true"><span></span><span></span><span></span></span></button>
           <div class="title-mark" aria-hidden="true"><i></i><i></i><i></i></div>
           <div>
             <div class="page-title" id="top-title">แดชบอร์ด</div>
@@ -2890,14 +2920,64 @@ function loadViewData(viewName) {
   }
 }
 
-function closeSidebar() {
+// ---------- Hamburger Menu ----------
+// จอเล็ก (≤768px): ลิ้นชักทับเนื้อหา  |  จอใหญ่: ยุบ/ขยายแถบข้าง (จำค่าไว้ในเครื่อง)
+var MQ_MOBILE = window.matchMedia('(max-width: 768px)');
+function isMobileNav() { return MQ_MOBILE.matches; }
+function syncHamburger() {
+  var hb = document.getElementById('hamburger');
+  if (!hb) return;
+  var open = isMobileNav() ? $('.sidebar').classList.contains('open') : !document.body.classList.contains('sidebar-collapsed');
+  hb.setAttribute('aria-expanded', open ? 'true' : 'false');
+  hb.setAttribute('aria-label', open ? 'ปิดเมนู' : 'เปิดเมนู');
+}
+function openSidebar() {
+  if (isMobileNav()) {
+    $('.sidebar').classList.add('open');
+    $('.sidebar-overlay').classList.add('show');
+    document.body.classList.add('drawer-open');
+    var first = $('.sidebar .nav-item, .sidebar a, .sidebar button');
+    if (first) setTimeout(function() { first.focus(); }, 50);
+  } else {
+    document.body.classList.remove('sidebar-collapsed');
+    try { localStorage.setItem('fc:sidebar', 'open'); } catch (e) {}
+  }
+  syncHamburger();
+}
+function closeSidebar(returnFocus) {
+  var wasOpen = $('.sidebar').classList.contains('open');
   $('.sidebar').classList.remove('open');
   $('.sidebar-overlay').classList.remove('show');
+  document.body.classList.remove('drawer-open');
+  syncHamburger();
+  if (returnFocus && wasOpen) { var hb = document.getElementById('hamburger'); if (hb) hb.focus(); }
 }
 function toggleSidebar() {
-  $('.sidebar').classList.toggle('open');
-  $('.sidebar-overlay').classList.toggle('show');
+  if (isMobileNav()) {
+    if ($('.sidebar').classList.contains('open')) closeSidebar(true); else openSidebar();
+  } else {
+    var collapse = !document.body.classList.contains('sidebar-collapsed');
+    document.body.classList.toggle('sidebar-collapsed', collapse);
+    try { localStorage.setItem('fc:sidebar', collapse ? 'collapsed' : 'open'); } catch (e) {}
+    syncHamburger();
+    // แผนที่/กราฟปรับขนาดตามพื้นที่ใหม่
+    setTimeout(function() { window.dispatchEvent(new Event('resize')); }, 320);
+  }
 }
+(function initHamburger() {
+  try { if (localStorage.getItem('fc:sidebar') === 'collapsed') document.body.classList.add('sidebar-collapsed'); } catch (e) {}
+  syncHamburger();
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && isMobileNav() && $('.sidebar').classList.contains('open')) { closeSidebar(true); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'b' || e.key === 'B')) {
+      var t = e.target && e.target.tagName;
+      if (t === 'INPUT' || t === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
+      e.preventDefault(); toggleSidebar();
+    }
+  });
+  var onMq = function() { closeSidebar(false); syncHamburger(); };
+  if (MQ_MOBILE.addEventListener) MQ_MOBILE.addEventListener('change', onMq); else MQ_MOBILE.addListener(onMq);
+})();
 
 // ==================== Load Master Data ====================
 function loadProvinces() {
