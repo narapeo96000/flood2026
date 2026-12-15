@@ -1231,6 +1231,7 @@
   .teach-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; border-radius: 16px; }
   .teach-options.invalid { outline: 2px solid #fb7185; outline-offset: 4px; }
   /* ---------- ประเภทหน่วยงาน (โรงเรียน / ศพด. / ปอเนาะ / ตาดีกา / มัสยิด / วัด) ---------- */
+  .place-n { font-weight: 600; opacity: .8; font-variant-numeric: tabular-nums; }
   .place-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; border-radius: 16px; }
   .p-school { --t-ic: #60a5fa; --t-line: rgba(96,165,250,.5);  --t-soft: rgba(96,165,250,.08);  --t-solid: linear-gradient(135deg,#1d4ed8,#1e3a8a); --t-glow: rgba(37,99,235,.45); }
   .p-temple { --t-ic: #fbbf24; --t-line: rgba(251,191,36,.5);  --t-soft: rgba(251,191,36,.08);  --t-solid: linear-gradient(135deg,#b45309,#92400e); --t-glow: rgba(217,119,6,.45); }
@@ -2877,7 +2878,25 @@ function loadProvinces() {
   }).catch(function() {});
   callServer('getSchools', APP.token).then(function(data) {
     APP.schools = data || [];
+    updatePlaceCounts();
   }).catch(function() {});
+}
+
+/* จำนวนหน่วยงานในทะเบียน (ที่ใช้งาน) ต่อท้ายตัวเลือกประเภทในฟอร์มรายงาน เช่น โรงเรียน (501) */
+function updatePlaceCounts() {
+  var n = {};
+  (APP.schools || []).forEach(function(x) {
+    if (x.active === false || x.active === 0) return;
+    var t = x.place_type || 'โรงเรียน';
+    n[t] = (n[t] || 0) + 1;
+  });
+  document.querySelectorAll('input[name="rf-place"]').forEach(function(inp) {
+    var lab = inp.closest('label'), span = lab && lab.querySelector('span');
+    if (!span) return;
+    var el = span.querySelector('.place-n');
+    if (!el) { el = document.createElement('b'); el.className = 'place-n'; span.insertBefore(el, span.querySelector('small')); }
+    el.textContent = n[inp.value] != null ? ' (' + formatNumber(n[inp.value]) + ')' : '';
+  });
 }
 
 function populateProvinceSelects() {
@@ -4801,6 +4820,7 @@ function loadSchools() {
   callServer('getSchools', APP.token).then(function(data) {
     Swal.close();
     APP.schools = data || [];
+    updatePlaceCounts();
     renderSchoolsTable(data || []);
   }).catch(function() { Swal.close(); toast('error', 'โหลดข้อมูลไม่สำเร็จ'); });
 }
