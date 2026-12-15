@@ -169,7 +169,7 @@ function renderRain() {
 }
 
 /* ---------------- แผนที่ ---------------- */
-let map, waterLayer, rainLayer, meMarker;
+let map, waterLayer, rainLayer, floodLayer, meMarker;
 
 function initMap() {
   if (map) { setTimeout(() => map.invalidateSize(), 50); return; }
@@ -178,8 +178,10 @@ function initMap() {
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 18, attribution: '&copy; OpenStreetMap · ข้อมูลน้ำ: ThaiWater สสน.',
   }).addTo(map);
+  floodLayer = L.layerGroup().addTo(map);
   waterLayer = L.layerGroup().addTo(map);
-  rainLayer = L.layerGroup().addTo(map);
+  rainLayer = L.layerGroup();   // ฝนปิดไว้ก่อน (เปิดได้จากช่องเลือก)
+  $('#lyr-flood').onchange = (e) => (e.target.checked ? floodLayer.addTo(map) : floodLayer.remove());
   $('#lyr-water').onchange = (e) => (e.target.checked ? waterLayer.addTo(map) : waterLayer.remove());
   $('#lyr-rain').onchange = (e) => (e.target.checked ? rainLayer.addTo(map) : rainLayer.remove());
   $('#locate').onclick = () => {
@@ -196,8 +198,74 @@ function initMap() {
   setTimeout(() => map.invalidateSize(), 50);
 }
 
+/* ---------------- สถานการณ์น้ำท่วมของหน่วยงาน (เมนู 1) ---------------- */
+const SEV = { severe: ['#c62828', 'ท่วมหนัก'], risk: ['#ef6c00', 'เสี่ยง'], normal: ['#2e7d32', 'ท่วมน้อย'] };
+const PLACE_ICON = { 'โรงเรียน': '🏫', 'ศพด.': '🧒', 'ปอเนาะ': '📖', 'ตาดีกา': '🕌', 'มัสยิด': '🕌', 'วัด': '🛕' };
+let floodLoadedAt = 0;
+const fmt = (n) => Number(n || 0).toLocaleString('th-TH');
+const thDateShort = (d) => { if (!d) return '-'; const t = new Date(d + 'T00:00:00'); return isNaN(t) ? d : t.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }); };
+
+async function loadFloodSummary(force) {
+  if (!force && Date.now() - floodLoadedAt < 60000 && state.flood) return;
+  if (!state.flood) state.flood = store.get('flood-summary');
+  if (state.flood) renderFlood();
+  try {
+    state.flood = await getJSON('/api/flood-summary');
+    store.set('flood-summary', state.flood);
+    floodLoadedAt = Date.now();
+    renderFlood();
+  } catch {
+    if (!state.flood) $('#flood-stats').innerHTML = '<p class="muted">โหลดข้อมูลไม่ได้ กรุณาตรวจสอบการเชื่อมต่อ</p>';
+  }
+}
+
+function renderFlood() {
+  const f = state.flood;
+  if (!f) return;
+  const st = f.stats || {};
+  const tc = st.teaching || {};
+  $('#flood-time').textContent = f.generated_at ? 'อัปเดต ' + ago(f.generated_at) : '';
+  const cell = (v, label, cls = '') => `<div class="stat ${cls}"><b>${fmt(v)}</b><span>${label}</span></div>`;
+  $('#flood-stats').innerHTML =
+    cell(st.totalReports, 'รายงานทั้งหมด') +
+    cell(st.severeCount, 'ท่วมหนัก ≥60 ซม.', st.severeCount ? 'bad' : '') +
+    cell(st.riskCount, 'เสี่ยง 30–59 ซม.', st.riskCount ? 'warn' : '') +
+    cell(tc.closed, 'หยุดทำการสอน', tc.closed ? 'bad' : '') +
+    cell(st.totalStudents, 'ผู้เรียนได้รับผลกระทบ') +
+    cell(Math.round(st.totalDamage || 0), 'ความเสียหาย (บาท)');
+  const by = st.byPlaceType || {}, reg = f.registry || {};
+  $('#flood-types').innerHTML = Object.keys(reg).map((t) =>
+    `<span class="type-chip${by[t] ? ' has' : ''}">${PLACE_ICON[t] || '📍'} ${esc(t)} <b>${fmt(by[t] || 0)}</b><small>/${fmt(reg[t])}</small></span>`).join('');
+  const pts = f.points || [];
+  $('#flood-list').innerHTML = pts.length
+    ? pts.slice(0, 15).map((p) => {
+        const sv = SEV[p.severity] || SEV.normal;
+        return `<li><span><b>${PLACE_ICON[p.place_type] || '📍'} ${esc(p.school_name)}</b><br><small class="muted">อ.${esc(p.district || '-')} · ${thDateShort(p.report_date)}${p.teaching_status ? ' · ' + esc(p.teaching_status) : ''}</small></span>` +
+          `<span class="lvl" style="background:${sv[0]}">${fmt(p.water_level_cm)} ซม.</span></li>`;
+      }).join('')
+    : '<li><span class="muted">ยังไม่มีรายงานน้ำท่วมในขณะนี้</span></li>';
+  drawFloodLayer();
+}
+
+function drawFloodLayer() {
+  if (!map || !floodLayer) return;
+  floodLayer.clearLayers();
+  for (const p of state.flood?.points ?? []) {
+    if (!p.lat || !p.lng) continue;
+    const sv = SEV[p.severity] || SEV.normal;
+    L.circleMarker([p.lat, p.lng], { radius: 8, color: '#fff', weight: 2, fillColor: sv[0], fillOpacity: 0.95 })
+      .bindPopup(`<b>${PLACE_ICON[p.place_type] || ''} ${esc(p.school_name)}</b><br>${esc(p.place_type)} · อ.${esc(p.district || '-')}<br>` +
+        `ระดับน้ำ: <b style="color:${sv[0]}">${fmt(p.water_level_cm)} ซม. (${sv[1]})</b><br>` +
+        (p.teaching_status ? `การเรียนการสอน: ${esc(p.teaching_status)}<br>` : '') +
+        (p.affected_students ? `ผู้ได้รับผลกระทบ: ${fmt(p.affected_students)} คน<br>` : '') +
+        `<small>รายงานวันที่ ${thDateShort(p.report_date)}</small>`)
+      .addTo(floodLayer);
+  }
+}
+
 function drawLayers() {
   if (!map) return;
+  drawFloodLayer();
   waterLayer.clearLayers();
   rainLayer.clearLayers();
   for (const s of state.rain?.stations ?? []) {
@@ -454,12 +522,18 @@ addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt 
 addEventListener('appinstalled', () => { $('#install').hidden = true; $('#install-done').hidden = false; });
 
 /* ---------------- นำทาง ---------------- */
+// เมนู 1 = #report (หน้าแรก) · เมนู 2 = #help (หน้าหลักเดิม: SOS) · ลิงก์เก่า #home → ช่วยเหลือ, #map → สถานการณ์
+const PAGE_ALIAS = { help: 'home', home: 'home', map: 'report', report: 'report', info: 'info', hotlines: 'hotlines', settings: 'settings' };
 function route() {
-  const page = (location.hash || '#home').slice(1);
-  const valid = ['home', 'map', 'info', 'hotlines', 'settings'].includes(page) ? page : 'home';
+  const page = (location.hash || '#report').slice(1);
+  const valid = PAGE_ALIAS[page] || 'report';
   $$('.page').forEach((p) => (p.hidden = p.id !== 'page-' + valid));
-  $$('.tabbar a').forEach((a) => a.classList.toggle('on', a.dataset.page === valid));
-  if (valid === 'map') initMap();
+  $$('.tabbar a').forEach((a) => {
+    const on = a.dataset.page === valid;
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  if (valid === 'report') { initMap(); loadFloodSummary(); }
   if (valid === 'info') refreshRadar();
   if (valid === 'settings') renderPush();
   scrollTo(0, 0);

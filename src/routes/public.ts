@@ -5,6 +5,7 @@ import { enqueuePush, parsePrefs, processPushJobs } from '../lib/push';
 import { clientIp, newId, num, rateLimit, sha256Hex, str } from '../lib/util';
 import { readSession } from '../lib/auth';
 import { DISTRICT_CENTERS, type RainStation, type WaterStation } from '../lib/sources';
+import { publicFloodSummary } from '../rpc/dash';
 
 const pub = new Hono<AppEnv>();
 
@@ -84,6 +85,18 @@ pub.get('/snapshot', async (c) => {
     },
     radar_updated_at: radarAt,
   });
+});
+
+/** สถานการณ์น้ำท่วมของหน่วยงาน (หน้าแรก) — เฉพาะรายงานที่รับเรื่องแล้ว แคชที่ edge 60 วินาที */
+pub.get('/flood-summary', async (c) => {
+  const cache = caches.default;
+  const key = new Request(new URL('/api/flood-summary', c.req.url).toString());
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const data = await publicFloodSummary(c.env.DB, 'นราธิวาส');
+  const res = c.json({ generated_at: new Date().toISOString(), ...data }, 200, { 'Cache-Control': 'public, max-age=60' });
+  c.executionCtx.waitUntil(cache.put(key, res.clone()));
+  return res;
 });
 
 /** ภาพเรดาร์ล่าสุดจาก R2 */

@@ -41,6 +41,8 @@ export const PW_MIN_LENGTH = 8;
 export const SEVERE_CM = 60;
 export const RISK_CM = 30;
 export const PUBLIC_DASHBOARD = true;
+/** ผู้ที่ไม่เข้าสู่ระบบ (public token) ดูรายงานได้อย่างเดียว — สร้าง/แก้ไข/แนบรูป/ความเสียหาย ต้องเข้าสู่ระบบ */
+export const PUBLIC_CAN_REPORT = false;
 
 export const PLACE_TYPES = ['โรงเรียน', 'ศพด.', 'ปอเนาะ', 'ตาดีกา', 'มัสยิด', 'วัด'];
 export const DEFAULT_PLACE_TYPE = 'โรงเรียน';
@@ -304,6 +306,7 @@ export async function assertReportAccess(ctx: Ctx, s: S, reportId: unknown, mode
   if (!r) throw fail('NOT_FOUND');
   if (!canSeeReport(s, r)) throw fail('ACCESS_DENIED');
   if (mode === 'write') {
+    if (s.userId === 'public' && !PUBLIC_CAN_REPORT) throw fail('LOGIN_REQUIRED');
     if (!WRITE_ROLES.includes(s.role)) throw fail('ACCESS_DENIED');
     if (s.role !== 'admin' && LOCKED_STATUSES.includes(norm(r.status))) throw fail('REPORT_LOCKED');
   }

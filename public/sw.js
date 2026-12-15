@@ -1,7 +1,7 @@
 /* NARAPEO FLOOD CARE — service worker: ออฟไลน์ + Web Push + ส่ง SOS ที่ค้าง */
 importScripts('/queue.js');
 
-const VERSION = 'fc-v15';
+const VERSION = 'fc-v17';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data-v1';
 const TILES = 'tiles-v1';
@@ -65,7 +65,7 @@ self.addEventListener('fetch', (e) => {
 
   if (url.origin === self.location.origin) {
     if (url.pathname.startsWith('/api/auth') || url.pathname.startsWith('/api/admin')) return;
-    if (['/api/snapshot', '/api/config', '/api/districts', '/api/hotlines', '/api/alerts'].includes(url.pathname) || url.pathname.startsWith('/api/radar')) {
+    if (['/api/snapshot', '/api/flood-summary', '/api/config', '/api/districts', '/api/hotlines', '/api/alerts'].includes(url.pathname) || url.pathname.startsWith('/api/radar')) {
       e.respondWith(networkFirst(req, DATA));
       return;
     }

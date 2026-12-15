@@ -1928,7 +1928,7 @@
                 <div class="form-row" id="rf-loc-row">
                   <div class="form-group" id="rf-province-group">
                     <label>จังหวัด *</label>
-                    <input type="text" id="rf-province" class="form-control" placeholder="เช่น อุบลราชธานี" required>
+                    <input type="text" id="rf-province" class="form-control" placeholder="นราธิวาส" required>
                   </div>
                   <div class="form-group" id="rf-district-group">
                     <label id="rf-district-label">อำเภอ</label>
@@ -2343,11 +2343,12 @@
    ==================================================================== */
 
 // ==================== Global State ====================
+var DEFAULT_PROVINCE = 'นราธิวาส';   // จังหวัดหลักของระบบ
 var APP = {
   token: null,
   user: null,
   isPublic: false,
-  myProvince: '',
+  myProvince: 'นราธิวาส',
   currentView: 'dashboard',
   provinces: [],
   districts: [],
@@ -2517,7 +2518,8 @@ var ERROR_TEXT = {
   ACCESS_DENIED: 'คุณไม่มีสิทธิ์ทำรายการนี้',
   REPORT_LOCKED: 'รายงานนี้รับเรื่องแล้ว ไม่สามารถแก้ไขได้',
   NOT_FOUND: 'ไม่พบข้อมูล',
-  INVALID_REPORT: 'ข้อมูลรายงานไม่ถูกต้อง'
+  INVALID_REPORT: 'ข้อมูลรายงานไม่ถูกต้อง',
+  LOGIN_REQUIRED: 'กรุณาเข้าสู่ระบบก่อนรายงานสถานการณ์น้ำท่วม'
 };
 
 // สถานะการเรียนการสอน: สีต่างกันชัดเจน (เขียว / แดง / น้ำเงิน)
@@ -2668,10 +2670,9 @@ function loadAsPublic() {
     APP.token = res.token;
     APP.user = res.user;
     APP.isPublic = true;
-    APP.myProvince = localStorage.getItem('flood_my_province') || '';
+    APP.myProvince = localStorage.getItem('flood_my_province') || DEFAULT_PROVINCE;
     localStorage.setItem('flood_token', res.token);
     showAppView();
-    if (!APP.myProvince) checkMyProvince();
   }).catch(function() {
     Swal.close();
     Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: 'ไม่สามารถเข้าสู่ระบบได้ กรุณาลองใหม่', ...SWAL });
@@ -2696,7 +2697,17 @@ function showAppView() {
   updateUserInfo();
   buildSidebar();
   loadProvinces();
+  var go = new URLSearchParams(location.search).get('go');
   showView('dashboard');
+  if (go === 'report-form') {
+    history.replaceState(null, '', location.pathname);
+    // รอให้แดชบอร์ดโหลดเสร็จก่อน (ตัวโหลดเรียก Swal.close() ซึ่งจะปิดกล่องเข้าสู่ระบบ)
+    var tries = 0;
+    (function openWhenIdle() {
+      if (Swal.isVisible() && tries++ < 20) { setTimeout(openWhenIdle, 300); return; }
+      setTimeout(function() { showView('report-form'); }, 700);
+    })();
+  }
 }
 
 function showAdminLogin() {
@@ -2844,7 +2855,7 @@ function buildSidebar() {
   var items = [
     { id: 'dashboard', icon: 'fa-chart-pie', label: 'แดชบอร์ด' },
     { id: 'reports', icon: 'fa-water', label: 'รายงานน้ำท่วม' },
-    { id: 'report-form', icon: 'fa-plus-circle', label: 'สร้างรายงาน' },
+    { id: 'report-form', icon: 'fa-plus-circle', label: 'สร้างรายงาน', publicLabel: 'รายงาน (เข้าสู่ระบบ)', publicIcon: 'fa-lock' },
     { id: 'export', icon: 'fa-file-export', label: 'ส่งออกรายงาน', loggedIn: true },
     { section: 'จัดการข้อมูล', roles: ['admin'] },
     { id: 'schools', icon: 'fa-school', label: 'ทะเบียนหน่วยงาน', roles: ['admin'] },
@@ -2867,7 +2878,8 @@ function buildSidebar() {
       var el = document.createElement('div');
       el.className = 'nav-item' + (item.id === APP.currentView ? ' active' : '');
       el.setAttribute('data-view', item.id);
-      el.innerHTML = '<i class="fas ' + item.icon + '"></i><span>' + item.label + '</span>';
+      var pub = APP.isPublic && item.publicLabel;
+      el.innerHTML = '<i class="fas ' + (pub ? item.publicIcon : item.icon) + '"></i><span>' + (pub ? item.publicLabel : item.label) + '</span>';
       if (item.id === 'reports') el.innerHTML += '<span class="badge" id="badge-pending" style="display:none"></span>';
       el.setAttribute('role', 'button');
       el.setAttribute('tabindex', '0');
@@ -2878,7 +2890,27 @@ function buildSidebar() {
   });
 }
 
+// ผู้ใช้ที่ยังไม่เข้าสู่ระบบ ดูรายงานได้อย่างเดียว — การรายงานต้องเข้าสู่ระบบก่อน
+function requireLoginToReport() {
+  Swal.fire({
+    icon: 'info',
+    title: 'เข้าสู่ระบบเพื่อรายงาน',
+    html: 'การรายงานสถานการณ์น้ำท่วมของโรงเรียน/หน่วยงาน ต้องเข้าสู่ระบบก่อน<br>' +
+      '<small style="opacity:.8">ผู้ที่ยังไม่มีบัญชี ลงทะเบียนด้วย LINE แล้วรอผู้ดูแลระบบอนุมัติบัญชี</small>',
+    showDenyButton: true, showCancelButton: true,
+    confirmButtonText: '<i class="fab fa-line"></i> เข้าสู่ระบบด้วย LINE',
+    denyButtonText: '<i class="fas fa-shield-alt"></i> บัญชีเจ้าหน้าที่',
+    cancelButtonText: 'ยกเลิก',
+    ...SWAL,
+    confirmButtonColor: '#06c755', denyButtonColor: '#4f46e5'
+  }).then(function(r) {
+    if (r.isConfirmed) location.href = '/api/auth/line/start';
+    else if (r.isDenied) showAdminLogin();
+  });
+}
+
 function showView(viewName) {
+  if (viewName === 'report-form' && APP.isPublic) { APP.editingReport = null; requireLoginToReport(); return; }
   APP.currentView = viewName;
   // Update active nav
   var navView = viewName === 'school-status' ? 'reports' : viewName;   // สถานะโรงเรียนอยู่ใต้เมนู รายงานน้ำท่วม
@@ -4155,6 +4187,8 @@ function initReportForm() {
   ensureSchoolDatalist();
   var rd = $('#rf-report-date');
   if (rd && !APP.editingReport) rd.value = todayLocal();
+  var rp = $('#rf-province');
+  if (rp && !APP.editingReport && !rp.value) rp.value = DEFAULT_PROVINCE;
   var hint = $('#rf-school-code-hint');
   if (hint) hint.textContent = 'พิมพ์รหัสหรือเลือกจากรายการ ระบบจะเติมชื่อ จังหวัด อำเภอ และพิกัดให้';
   updateFloodDays();

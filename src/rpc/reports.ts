@@ -1,7 +1,7 @@
 /* รายงานน้ำท่วม ความเสียหาย และรูปภาพ (ReportService.gs + DamageService.gs) */
 import {
   type Ctx, type S, PLACE_TYPES, DEFAULT_PLACE_TYPE, REPORT_STATUSES, SCHOOL_STATUS_VALUES, WORSHIP_STATUS_VALUES,
-  addNotification, affOf, assertReportAccess, blank, canReadReport, creatorId, fail, getReportRaw, isReligious, loadReports,
+  PUBLIC_CAN_REPORT, addNotification, affOf, assertReportAccess, blank, canReadReport, creatorId, fail, getReportRaw, isReligious, loadReports,
   norm, normSchoolCode, parseCoords, placeTypeOf, r2, rateTake, reportToClient, requireAuth, requireRole, statusOf,
   statusValuesFor, str, toNum, todayTH, validDate, ymd,
 } from './core';
@@ -139,6 +139,7 @@ export async function getReport(ctx: Ctx, token: unknown, reportId: unknown) {
 export async function createReport(ctx: Ctx, token: unknown, data: any) {
   const s = await requireAuth(ctx, token);
   const isPublic = s.userId === 'public';
+  if (isPublic && !PUBLIC_CAN_REPORT) throw fail('LOGIN_REQUIRED');
   if (isPublic) {
     if (!(await rateTake(ctx.db, 'rl_report:' + creatorId(s), 1, PUBLIC_REPORTS_PER_HOUR, 3600))) {
       return { success: false, message: 'ส่งรายงานบ่อยเกินไป กรุณาลองใหม่ภายหลัง' };

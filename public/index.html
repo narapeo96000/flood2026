@@ -25,8 +25,44 @@
 </header>
 
 <main>
-  <!-- หน้าหลัก -->
-  <section id="page-home" class="page">
+  <!-- เมนู 1: รายงานสถานการณ์น้ำท่วม (หน้าแรก) -->
+  <section id="page-report" class="page">
+    <div class="sit-head">
+      <h2>รายงานสถานการณ์น้ำท่วม <small>จ.นราธิวาส</small></h2>
+      <small id="flood-time" class="muted"></small>
+    </div>
+    <div id="flood-stats" class="stats flood-stats" aria-live="polite"><p class="muted">กำลังโหลด…</p></div>
+    <div id="flood-types" class="type-chips"></div>
+
+    <div class="cta-row">
+      <a class="btn cta-report" href="/report?go=report-form">📝 รายงานสถานการณ์โรงเรียน/หน่วยงาน</a>
+      <a class="btn ghost" href="/report">📊 แดชบอร์ดเต็ม</a>
+    </div>
+    <p class="muted cta-note">🔒 การรายงานต้องเข้าสู่ระบบ (LINE หรือบัญชีเจ้าหน้าที่) · ผู้ที่ไม่เข้าสู่ระบบดูรายงานได้อย่างเดียว</p>
+
+    <h2>แผนที่สถานการณ์</h2>
+    <div class="map-tools">
+      <label><input type="checkbox" id="lyr-flood" checked> จุดรายงานน้ำท่วม</label>
+      <label><input type="checkbox" id="lyr-water" checked> ระดับน้ำ</label>
+      <label><input type="checkbox" id="lyr-rain"> ฝน 24 ชม.</label>
+      <button type="button" id="locate" class="btn small">📍 ตำแหน่งฉัน</button>
+    </div>
+    <div id="map"></div>
+    <div class="legend">
+      <span><i class="sq" style="background:#c62828"></i>ท่วมหนัก ≥60 ซม.</span>
+      <span><i class="sq" style="background:#ef6c00"></i>เสี่ยง 30–59 ซม.</span>
+      <span><i class="sq" style="background:#2e7d32"></i>ท่วมน้อย &lt;30 ซม.</span>
+      <span><i style="background:#f9a825"></i>สถานีน้ำ ≥70%</span>
+      <span><i style="background:#c62828"></i>ล้นตลิ่ง</span>
+    </div>
+
+    <h2>รายงานล่าสุด <small class="muted">เฉพาะรายงานที่รับเรื่องแล้ว</small></h2>
+    <ul id="flood-list" class="list"></ul>
+    <p class="src">ข้อมูล: รายงานจากโรงเรียน ศพด. ปอเนาะ ตาดีกา มัสยิด วัด · ระดับน้ำ/ฝน: ThaiWater สสน.</p>
+  </section>
+
+  <!-- เมนู 2: ช่วยเหลือ (หน้าหลักเดิม) -->
+  <section id="page-home" class="page" hidden>
     <button id="sos-btn" class="sos" type="button" aria-label="ขอความช่วยเหลือฉุกเฉิน">
       <span class="sos-main">SOS</span>
       <span class="sos-sub">กดเพื่อขอความช่วยเหลือ</span>
@@ -39,9 +75,9 @@
 
     <div id="outbox" class="card warn" hidden></div>
 
-    <a class="card report-link" href="/report">
-      <b>📋 รายงานผลกระทบน้ำท่วม</b>
-      <span class="muted">สถานศึกษา · ศพด. · วัด · มัสยิด — แจ้งระดับน้ำ ความเสียหาย และสถานะการเรียนการสอน</span>
+    <a class="card report-link" href="#report">
+      <b>🌊 รายงานสถานการณ์น้ำท่วม</b>
+      <span class="muted">โรงเรียน · ศพด. · ปอเนาะ · ตาดีกา · มัสยิด · วัด — ระดับน้ำ ความเสียหาย และสถานะการเรียนการสอน</span>
     </a>
 
     <h2>ประกาศเตือนภัย</h2>
@@ -54,23 +90,6 @@
     <h2>ฝนสะสม 24 ชม. <small id="rain-time" class="muted"></small></h2>
     <div id="rain-top"></div>
     <p class="src">ข้อมูล: คลังข้อมูลน้ำแห่งชาติ (ThaiWater) สสน. · ประกาศ: ศูนย์ฯ จังหวัด</p>
-  </section>
-
-  <!-- แผนที่ -->
-  <section id="page-map" class="page" hidden>
-    <div class="map-tools">
-      <label><input type="checkbox" id="lyr-water" checked> ระดับน้ำ</label>
-      <label><input type="checkbox" id="lyr-rain" checked> ฝน 24 ชม.</label>
-      <button type="button" id="locate" class="btn small">📍 ตำแหน่งฉัน</button>
-    </div>
-    <div id="map"></div>
-    <div class="legend">
-      <span><i style="background:#2e7d32"></i>ปกติ</span>
-      <span><i style="background:#f9a825"></i>น้ำมาก ≥70%</span>
-      <span><i style="background:#ef6c00"></i>ใกล้ล้น ≥90%</span>
-      <span><i style="background:#c62828"></i>ล้นตลิ่ง ≥100%</span>
-      <span><i class="rain"></i>ฝน (ขนาดตามปริมาณ)</span>
-    </div>
   </section>
 
   <!-- เรดาร์และข้อมูล -->
@@ -141,8 +160,8 @@
 </main>
 
 <nav class="tabbar">
-  <a href="#home" data-page="home"><span>🏠</span>หน้าหลัก</a>
-  <a href="#map" data-page="map"><span>🗺️</span>แผนที่</a>
+  <a href="#report" data-page="report"><span>🌊</span>สถานการณ์</a>
+  <a href="#help" data-page="home"><span>🛟</span>ช่วยเหลือ</a>
   <a href="#info" data-page="info"><span>📡</span>เรดาร์</a>
   <a href="#hotlines" data-page="hotlines"><span>📞</span>สายด่วน</a>
   <a href="#settings" data-page="settings"><span>⚙️</span>ตั้งค่า</a>

@@ -38,7 +38,10 @@ function damageByReport(reports: any[], damages: any[]) {
 export async function getStats(ctx: Ctx, token: unknown, province: unknown, affiliation: unknown) {
   const s = await requireAuth(ctx, token);
   const [all, damages] = await Promise.all([loadReports(ctx.db), loadDamages(ctx.db)]);
-  const reports = dashboardReports(s, all, province, affiliation);
+  return computeStats(dashboardReports(s, all, province, affiliation), damages);
+}
+
+function computeStats(reports: any[], damages: any[]) {
   const dmg = damageByReport(reports, damages);
   const counts: Record<string, number> = { pending: 0, approved: 0, rejected: 0 };
   const teach: Record<string, number> = { open: 0, closed: 0, online: 0, unknown: 0 };
@@ -83,8 +86,27 @@ function schoolIndex(schools: any[]) {
 export async function getMapData(ctx: Ctx, token: unknown, province: unknown, affiliation: unknown) {
   const s = await requireAuth(ctx, token);
   const [all, schools] = await Promise.all([loadReports(ctx.db), loadSchools(ctx.db)]);
+  return mapPoints(dashboardReports(s, all, province, affiliation), schools);
+}
+
+/** สรุปสถานการณ์สำหรับหน้าแรก (ไม่ต้องเข้าสู่ระบบ): เฉพาะรายงานที่รับเรื่องแล้ว ไม่มีข้อมูลบุคคล */
+const PUBLIC_VIEWER = { userId: 'public', username: 'public', fullname: '', role: 'reporter', province: '', district: '', school_id: '', affiliation_id: '', pid: '', tokenHash: '' } as S;
+export async function publicFloodSummary(db: D1Database, province: string) {
+  const [all, schools, damages] = await Promise.all([loadReports(db), loadSchools(db), loadDamages(db)]);
+  const reports = dashboardReports(PUBLIC_VIEWER, all, province, '');
+  const { top5Schools, pending, rejected, ...stats } = computeStats(reports, damages);
+  const registry: Record<string, number> = Object.fromEntries(PLACE_TYPES.map((t) => [t, 0]));
+  const p = norm(province);
+  for (const x of schools) if (x.active && (!p || norm(x.province) === p)) registry[placeTypeOf(x)] = (registry[placeTypeOf(x)] || 0) + 1;
+  const points = mapPoints(reports, schools)
+    .sort((a, b) => b.report_date.localeCompare(a.report_date) || b.water_level_cm - a.water_level_cm)
+    .map(({ id, school_code, status, ...m }) => m);
+  return { province: p, stats, registry, points };
+}
+
+function mapPoints(reports: any[], schools: any[]) {
   const schoolOf = schoolIndex(schools);
-  return dashboardReports(s, all, province, affiliation)
+  return reports
     .map((r) => {
       const sc = schoolOf(r);
       const useReport = num(r.lat) && num(r.lng);
@@ -93,7 +115,7 @@ export async function getMapData(ctx: Ctx, token: unknown, province: unknown, af
         school_name: norm(r.school_name), province: norm(r.province), district: norm(r.district),
         lat: useReport ? num(r.lat) : num(sc.lat), lng: useReport ? num(r.lng) : num(sc.lng),
         water_level_cm: num(r.water_level_cm), status: norm(r.status), severity: severityOf(r.water_level_cm),
-        report_date: ymd(r.report_date), affected_students: int(r.affected_students),
+        report_date: ymd(r.report_date), affected_students: int(r.affected_students), teaching_status: norm(r.teaching_status),
       };
     })
     .filter((m) => m.lat !== 0 && m.lng !== 0);

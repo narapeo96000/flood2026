@@ -122,3 +122,24 @@ dialog h2 { margin-top: 0; }
 
 .report-link { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; border-left: 4px solid var(--blue); }
 .line-login { display: block; text-align: center; background: #06c755; color: #fff; text-decoration: none; margin-top: 10px; }
+
+/* ---------- เมนู 1: รายงานสถานการณ์น้ำท่วม ---------- */
+.sit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sit-head h2 { margin-top: 14px; }
+.flood-stats { grid-template-columns: repeat(3, 1fr); }
+.flood-stats .stat.bad b { color: var(--red); }
+.flood-stats .stat.warn b { color: var(--orange); }
+.type-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.type-chip { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: .82rem; color: var(--muted); }
+.type-chip b { color: var(--text); margin-left: 2px; }
+.type-chip small { opacity: .75; }
+.type-chip.has { border-color: var(--orange); background: #fff4e5; }
+.type-chip.has b { color: var(--orange); }
+.cta-row { display: flex; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap; }
+.cta-row .btn { flex: 1 1 200px; padding: 12px 14px; }
+.cta-report { background: linear-gradient(135deg, #0b4f8a, #0f766e); }
+.cta-note { font-size: .8rem; margin: 4px 0 0; }
+#page-report #map { height: 52vh; min-height: 300px; }
+.legend i.sq { border-radius: 3px; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+#flood-list .lvl { color: #fff; font-weight: 700; font-size: .82rem; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+@media (max-width: 420px) { .flood-stats .stat b { font-size: 1.3rem; } .flood-stats .stat span { font-size: .72rem; } }
