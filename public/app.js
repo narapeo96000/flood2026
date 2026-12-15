@@ -4,8 +4,35 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const store = {
   get: (k, d = null) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
+
+/** บันทึกอัตโนมัติขณะพิมพ์ (หน่วง 600 ms) และแสดงสถานะใน #me-status */
+const autosave = { timers: {}, pending: 0 };
+function setSaveStatus(state, text) {
+  const el = $('#me-status');
+  if (!el) return;
+  el.dataset.state = state;
+  el.textContent = text;
+}
+function bindAutosave(id, key) {
+  const input = document.getElementById(id);
+  if (!input) return;
+  const save = () => {
+    if (autosave.timers[id]) { clearTimeout(autosave.timers[id]); autosave.timers[id] = null; autosave.pending--; }
+    const ok = store.set(key, input.value.trim());
+    if (autosave.pending > 0) return;   // ช่องอื่นยังรอบันทึก
+    const t = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setSaveStatus(ok ? 'saved' : 'error', ok ? `✓ บันทึกอัตโนมัติแล้ว ${t} น.` : '⚠ บันทึกไม่สำเร็จ (เบราว์เซอร์ไม่อนุญาตให้เก็บข้อมูล)');
+  };
+  input.addEventListener('input', () => {
+    if (!autosave.timers[id]) autosave.pending++;
+    else clearTimeout(autosave.timers[id]);
+    setSaveStatus('saving', 'กำลังบันทึก…');
+    autosave.timers[id] = setTimeout(save, 600);
+  });
+  input.addEventListener('change', () => { if (autosave.timers[id]) save(); });   // ออกจากช่อง → บันทึกทันที
+}
 const TW = 'https://api-v3.thaiwater.net/api/v1/thaiwater30/public';
 const PROVINCE_CODE = '96';
 const NEEDS = ['อพยพ', 'ติดอยู่ในบ้าน', 'ผู้ป่วย/ผู้สูงอายุ', 'เด็กเล็ก', 'อาหาร/น้ำดื่ม', 'ยารักษาโรค', 'ไฟฟ้าดูด/ไฟไหม้', 'ดินถล่ม'];
@@ -416,8 +443,8 @@ function initSettings() {
   $('#push-off').onclick = disablePush;
   $('#me-name').value = store.get('me:name', '') || '';
   $('#me-phone').value = store.get('me:phone', '') || '';
-  $('#me-name').onchange = (e) => store.set('me:name', e.target.value.trim());
-  $('#me-phone').onchange = (e) => store.set('me:phone', e.target.value.trim());
+  bindAutosave('me-name', 'me:name');
+  bindAutosave('me-phone', 'me:phone');
   renderPush();
 }
 

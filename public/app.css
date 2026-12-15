@@ -14,6 +14,13 @@ a { color: var(--blue); }
 h2 { font-size: 1.05rem; margin: 22px 0 8px; }
 h2 small { font-weight: normal; font-size: .8rem; }
 .muted { color: var(--muted); }
+.save-status { margin: 4px 0 0; font-size: .85rem; color: var(--muted); min-height: 1.3em; transition: color .2s; }
+.save-status[data-state="saving"] { color: #b45309; }
+.save-status[data-state="saving"]::before { content: ''; display: inline-block; width: .7em; height: .7em; margin-right: 6px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: spin .8s linear infinite; }
+.save-status[data-state="saved"] { color: #15803d; }
+.save-status[data-state="error"] { color: #b91c1c; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .save-status[data-state="saving"]::before { animation: none; } }
 .src { color: var(--muted); font-size: .8rem; margin-top: 16px; }
 
 .top { background: var(--blue); color: #fff; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 1000; }
