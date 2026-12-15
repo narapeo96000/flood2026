@@ -42,9 +42,9 @@ export const SEVERE_CM = 60;
 export const RISK_CM = 30;
 export const PUBLIC_DASHBOARD = true;
 
-export const PLACE_TYPES = ['โรงเรียน', 'วัด', 'มัสยิด', 'ศพด.'];
+export const PLACE_TYPES = ['โรงเรียน', 'ศพด.', 'ปอเนาะ', 'ตาดีกา', 'มัสยิด', 'วัด'];
 export const DEFAULT_PLACE_TYPE = 'โรงเรียน';
-export const TEACHING_PLACE_TYPES = ['โรงเรียน', 'ศพด.'];
+export const TEACHING_PLACE_TYPES = ['โรงเรียน', 'ศพด.', 'ปอเนาะ', 'ตาดีกา'];
 export const SCHOOL_STATUS_VALUES = ['เรียนปกติ', 'หยุดทำการสอน', 'เรียนออนไลน์'];
 export const WORSHIP_STATUS_VALUES = ['สามารถปฏิบัติศาสนกิจได้', 'ไม่สามารถปฏิบัติศาสนกิจได้'];
 export const REPORT_STATUSES = ['pending', 'approved', 'rejected'];
@@ -93,7 +93,7 @@ export const isReligious = (r: any) => ['วัด', 'มัสยิด'].inclu
 export function statusValuesFor(r: any) {
   const t = placeTypeOf(r);
   if (t === 'วัด' || t === 'มัสยิด') return WORSHIP_STATUS_VALUES;
-  if (t === 'ศพด.') return ['เรียนปกติ', 'หยุดทำการสอน'];
+  if (t === 'ศพด.' || t === 'ตาดีกา') return ['เรียนปกติ', 'หยุดทำการสอน'];
   return SCHOOL_STATUS_VALUES;
 }
 export function statusOf(r: any) {

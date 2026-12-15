@@ -184,7 +184,9 @@ async function loadSchools() {
   const s = await api('/admin/schools/summary');
   $('#school-summary').textContent = `มีในทะเบียน ${s.total} แห่ง (มีรหัส ${s.with_code}) · นักเรียนรวม ${Number(s.students || 0).toLocaleString('th-TH')} คน`
     + ` · รายงานที่ผูกกับทะเบียนแล้ว ${s.linked_reports}/${s.reports}`
-    + (s.gdcatalog ? ` · ดึงจาก GD-Catalog ล่าสุด ${thTime(s.gdcatalog.at)} (ข้อมูลปี ${s.gdcatalog.year})` : ' · ยังไม่เคยดึงจาก GD-Catalog');
+    + (s.gdcatalog ? ` · ดึงสถานศึกษาล่าสุด ${thTime(s.gdcatalog.at)} (ข้อมูลปี ${s.gdcatalog.year})` : ' · ยังไม่เคยดึงสถานศึกษาจาก GD-Catalog')
+    + (s.gdcatalog_mosques ? ` · ดึงมัสยิดล่าสุด ${thTime(s.gdcatalog_mosques.at)}` : '')
+    + (s.byType && s.byType.length ? ' · แยกประเภท: ' + s.byType.map((t) => `${t.place_type} ${t.n}`).join(', ') : '');
 }
 function initSchools() {
   $('#school-import').onsubmit = async (e) => {
@@ -207,6 +209,17 @@ function initSchools() {
     try {
       const r = await api('/admin/schools/gdcatalog', { method: 'POST', body: {} });
       out.textContent = `ข้อมูลปี ${r.year}: เพิ่ม ${r.added} · ปรับปรุง ${r.updated} · ข้าม ${r.skipped} · ผูกรายงาน ${r.linked}`;
+      loadSchools();
+    } catch (err) { out.textContent = err.message; }
+    e.target.disabled = false;
+  };
+  $('#mosque-gdc').onclick = async (e) => {
+    const out = $('#mosque-gdc-result');
+    e.target.disabled = true;
+    out.textContent = 'กำลังดึงข้อมูล…';
+    try {
+      const r = await api('/admin/schools/gdcatalog-mosques', { method: 'POST', body: {} });
+      out.textContent = `มัสยิด: เพิ่ม ${r.added} · ปรับปรุง ${r.updated} · ข้าม ${r.skipped} · ผูกรายงาน ${r.linked}`;
       loadSchools();
     } catch (err) { out.textContent = err.message; }
     e.target.disabled = false;

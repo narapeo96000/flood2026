@@ -115,13 +115,17 @@
         <h2>ดึงจาก GD-Catalog จังหวัดนราธิวาส</h2>
         <p class="muted">ชุดข้อมูล "จำนวนนักเรียนรายสถานศึกษา" (ศธจ.นราธิวาส, ปรับปรุงปีละครั้ง) — เพิ่ม/ปรับปรุงสถานศึกษา สังกัด อำเภอ จำนวนนักเรียน
           โดยไม่ทับรหัส/พิกัดที่เติมไว้ แล้วผูกรายงานที่ชื่อและอำเภอตรงกัน</p>
-        <button type="button" id="school-gdc" class="btn">ดึงข้อมูลจาก GD-Catalog</button>
+        <button type="button" id="school-gdc" class="btn">ดึงทะเบียนสถานศึกษา (ชุดข้อมูล 215)</button>
         <p id="school-gdc-result" class="muted"></p>
+        <p class="muted">ทะเบียนมัสยิด: ชุดข้อมูล 14_50 "รายชื่อมัสยิด" (ที่ทำการปกครองจังหวัด) — มีเลขทะเบียน ตำบล และพิกัด</p>
+        <button type="button" id="mosque-gdc" class="btn ghost">ดึงทะเบียนมัสยิด (ชุดข้อมูล 14_50)</button>
+        <p id="mosque-gdc-result" class="muted"></p>
       </div>
       <form id="school-import" class="card">
         <h2>นำเข้าจากไฟล์ CSV</h2>
         <p class="muted">แถวแรกเป็นหัวคอลัมน์: <b>รหัสสถานศึกษา, ชื่อสถานศึกษา, อำเภอ, สังกัด, ประเภท, ละติจูด, ลองจิจูด</b>
-          (ต้องมีอย่างน้อย ชื่อสถานศึกษา) · สังกัดใช้ชื่อย่อ เช่น สพป.นธ 1 · บันทึกจาก Excel/Google Sheets เป็น CSV (UTF-8)
+          (ต้องมีอย่างน้อย ชื่อสถานศึกษา) · ประเภท: โรงเรียน / ศพด. / ปอเนาะ / ตาดีกา / มัสยิด / วัด
+          (ใช้นำเข้ารายชื่อปอเนาะ ตาดีกา และวัด) · สังกัดใช้ชื่อย่อ เช่น สพป.นธ 1 (ปอเนาะ/ตาดีกา ไม่ระบุ = สช. (นอกระบบ)) · บันทึกจาก Excel/Google Sheets เป็น CSV (UTF-8)
           · รหัสซ้ำ = ปรับปรุงข้อมูลเดิม</p>
         <input type="file" name="file" accept=".csv,text/csv" required>
         <div class="row gap"><button class="btn" type="submit">นำเข้า</button></div>

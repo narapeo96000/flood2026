@@ -50,9 +50,12 @@ schools.get('/summary', async (c) => {
             (SELECT COUNT(*) FROM reports WHERE school_id IS NOT NULL AND school_id <> '') AS linked_reports,
             (SELECT COUNT(*) FROM reports) AS reports,
             (SELECT SUM(students) FROM schools WHERE active = 1) AS students,
-            (SELECT value FROM settings WHERE key = 'gdcatalog_schools_synced') AS gdcatalog`
+            (SELECT value FROM settings WHERE key = 'gdcatalog_schools_synced') AS gdcatalog,
+            (SELECT value FROM settings WHERE key = 'gdcatalog_mosques_synced') AS gdcatalog_mosques`
   ).first<any>();
-  return c.json({ ...s, gdcatalog: s?.gdcatalog ? JSON.parse(s.gdcatalog) : null });
+  const { results: byType } = await c.env.DB.prepare('SELECT place_type, COUNT(*) AS n FROM schools WHERE active = 1 GROUP BY place_type').all();
+  const j = (v: any) => (v ? JSON.parse(v) : null);
+  return c.json({ ...s, gdcatalog: j(s?.gdcatalog), gdcatalog_mosques: j(s?.gdcatalog_mosques), byType });
 });
 
 schools.post('/import', async (c) => {
@@ -92,6 +95,7 @@ schools.post('/import', async (c) => {
     const aff = affOf(affRaw);
     if (affRaw && !aff && errors.length < 10) errors.push(`แถว ${i + 1}: ไม่รู้จักสังกัด "${affRaw.slice(0, 40)}"`);
     const pt = PLACE_TYPES.includes(get(r, 'place_type')) ? get(r, 'place_type') : 'โรงเรียน';
+    const affFinal = aff || (pt === 'ปอเนาะ' || pt === 'ตาดีกา' ? 'สช. (นอกระบบ)' : pt === 'ศพด.' ? 'ศพด.' : null);
     const lat = Number(get(r, 'lat')), lng = Number(get(r, 'lng'));
     const okLL = lat >= 5 && lat <= 21 && lng >= 97 && lng <= 106;
     const address = get(r, 'address').slice(0, 300) || null;
@@ -101,14 +105,14 @@ schools.post('/import', async (c) => {
         `UPDATE schools SET name = ?, school_code = COALESCE(?, school_code), district = COALESCE(?, district),
            affiliation_id = COALESCE(?, affiliation_id), place_type = ?, lat = COALESCE(?, lat), lng = COALESCE(?, lng),
            address = COALESCE(?, address), active = 1 WHERE id = ?`
-      ).bind(name, code, district, aff, pt, okLL ? lat : null, okLL ? lng : null, address, id));
+      ).bind(name, code, district, affFinal, pt, okLL ? lat : null, okLL ? lng : null, address, id));
       updated++;
     } else {
       const nid = crypto.randomUUID();
       stmts.push(db.prepare(
         `INSERT INTO schools (id, name, school_code, place_type, affiliation_id, province, district, address, lat, lng, active)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
-      ).bind(nid, name, code, pt, aff, c.env.DEFAULT_PROVINCE, district, address, okLL ? lat : null, okLL ? lng : null));
+      ).bind(nid, name, code, pt, affFinal, c.env.DEFAULT_PROVINCE, district, address, okLL ? lat : null, okLL ? lng : null));
       if (code) byCode.set(code, nid);
       byName.set(name + '|' + (district || ''), nid);
       added++;
@@ -193,15 +197,72 @@ schools.post('/gdcatalog', async (c) => {
   return c.json({ ok: true, year, added, updated, skipped, linked });
 });
 
+/* ---------- ทะเบียนมัสยิด: GD-Catalog ชุดข้อมูล 14_50 "รายชื่อมัสยิด" (ที่ทำการปกครองจังหวัดนราธิวาส) ---------- */
+schools.post('/gdcatalog-mosques', async (c) => {
+  const db = c.env.DB;
+  const pkg = await fetch(`${GDC_BASE}/api/3/action/package_show?id=14_50`).then((r) => (r.ok ? r.json<any>() : null)).catch(() => null);
+  const res = pkg?.result?.resources?.find((r: any) => String(r.format).toUpperCase() === 'CSV');
+  const url = String(res?.url || '');
+  if (!url.startsWith(GDC_BASE + '/')) return c.json({ message: 'ไม่พบไฟล์ CSV ใน GD-Catalog (ระบบต้นทางอาจขัดข้อง ลองใหม่ภายหลัง)' }, 502);
+  const csvRes = await fetch(url).catch(() => null);
+  if (!csvRes || !csvRes.ok) return c.json({ message: 'ดาวน์โหลดไฟล์จาก GD-Catalog ไม่สำเร็จ' }, 502);
+  const rows = parseCsv(await csvRes.text());
+  const head = rows[0]?.map((h) => h.trim()) || [];
+  const col = (n: string) => head.indexOf(n);
+  const iReg = col('ทะเบียนเลขที่'), iDist = col('อำเภอ'), iSub = col('ตำบล'), iName = col('ชื่อมัสยิด'), iAddr = col('ที่อยู่'), iLat = col('ละติจูด');
+  const iLng = col('ลองติจูด') >= 0 ? col('ลองติจูด') : col('ลองจิจูด');
+  if (iName < 0 || iDist < 0) return c.json({ message: 'รูปแบบไฟล์ GD-Catalog เปลี่ยนไป (ไม่พบคอลัมน์ ชื่อมัสยิด/อำเภอ)' }, 502);
+
+  const existing = (await db.prepare("SELECT id, name, district, school_code FROM schools WHERE place_type = 'มัสยิด'").all<any>()).results;
+  const byCode = new Map(existing.filter((s) => s.school_code).map((s) => [s.school_code, s.id]));
+  const byKey = new Map(existing.map((s) => [schoolKey(s.name, s.district), s.id]));
+  const stmts: D1PreparedStatement[] = [];
+  let added = 0, updated = 0, skipped = 0;
+  for (const r of rows.slice(1)) {
+    const name = (r[iName] || '').trim().slice(0, 200);
+    const district = (r[iDist] || '').trim().slice(0, 100);
+    if (!name || !district) { skipped++; continue; }
+    const code = normSchoolCode(String(r[iReg] || '').replace(/\//g, '-')) || null;   // ทะเบียนเลขที่ 628/255 → 628-255
+    const sub = (r[iSub] || '').trim();
+    const address = ((r[iAddr] || '').replace(/\s+/g, ' ').trim() || (sub ? 'ต.' + sub : '')).slice(0, 300) || null;
+    const lat = Number(r[iLat]), lng = Number(r[iLng]);
+    const okLL = lat >= 5 && lat <= 7.5 && lng >= 100.5 && lng <= 102.5;   // กรอบจังหวัดนราธิวาสโดยประมาณ
+    const id = (code && byCode.get(code)) || byKey.get(schoolKey(name, district));
+    if (id) {
+      stmts.push(db.prepare(
+        `UPDATE schools SET name = ?, school_code = COALESCE(school_code, ?), district = ?, address = COALESCE(address, ?),
+           lat = COALESCE(lat, ?), lng = COALESCE(lng, ?), source = COALESCE(source, 'gdcatalog'), active = 1 WHERE id = ?`
+      ).bind(name, code, district, address, okLL ? lat : null, okLL ? lng : null, id));
+      updated++;
+    } else {
+      const nid = crypto.randomUUID();
+      stmts.push(db.prepare(
+        `INSERT INTO schools (id, name, school_code, place_type, province, district, address, lat, lng, source, active)
+         VALUES (?, ?, ?, 'มัสยิด', ?, ?, ?, ?, ?, 'gdcatalog', 1)`
+      ).bind(nid, name, code, c.env.DEFAULT_PROVINCE, district, address, okLL ? lat : null, okLL ? lng : null));
+      if (code) byCode.set(code, nid);
+      byKey.set(schoolKey(name, district), nid);
+      added++;
+    }
+  }
+  for (let i = 0; i < stmts.length; i += 100) await db.batch(stmts.slice(i, i + 100));
+  const linked = await linkByName(db);
+  await setSetting(db, 'gdcatalog_mosques_synced', JSON.stringify({ at: new Date().toISOString(), added, updated }));
+  await audit(db, c.get('session').uid, 'mosques_gdcatalog', '', { added, updated, skipped, linked });
+  return c.json({ ok: true, added, updated, skipped, linked });
+});
+
 /** ผูกรายงานที่ยังไม่ผูก ด้วยชื่อ (ตัดคำว่า โรงเรียน) + อำเภอ */
 async function linkByName(db: D1Database) {
   const [{ results: sc }, { results: rp }] = await Promise.all([
-    db.prepare('SELECT id, name, district FROM schools').all<any>(),
-    db.prepare("SELECT id, school_name, district FROM reports WHERE (school_id IS NULL OR school_id = '') AND school_name IS NOT NULL AND school_name <> ''").all<any>(),
+    db.prepare('SELECT id, name, district, place_type FROM schools').all<any>(),
+    db.prepare("SELECT id, school_name, district, place_type FROM reports WHERE (school_id IS NULL OR school_id = '') AND school_name IS NOT NULL AND school_name <> ''").all<any>(),
   ]);
-  const byKey = new Map(sc.map((s) => [schoolKey(s.name, s.district), s.id]));
+  // จับคู่เฉพาะประเภทเดียวกัน (โรงเรียนกับมัสยิดอาจชื่อคล้ายกัน)
+  const pt = (v: unknown) => (PLACE_TYPES.includes(String(v || '')) ? String(v) : 'โรงเรียน');
+  const byKey = new Map(sc.map((s) => [pt(s.place_type) + '#' + schoolKey(s.name, s.district), s.id]));
   const stmts = rp
-    .map((r) => [r.id, byKey.get(schoolKey(r.school_name, r.district))])
+    .map((r) => [r.id, byKey.get(pt(r.place_type) + '#' + schoolKey(r.school_name, r.district))])
     .filter(([, sid]) => sid)
     .map(([rid, sid]) => db.prepare('UPDATE reports SET school_id = ? WHERE id = ?').bind(sid, rid));
   for (let i = 0; i < stmts.length; i += 100) await db.batch(stmts.slice(i, i + 100));

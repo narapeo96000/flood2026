@@ -1042,7 +1042,7 @@
   .dash-alert i { font-size: 20px; }
 
   .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-bottom: 22px; }
-  @media (min-width: 1700px) { .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (min-width: 1200px) { .kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
   .kpi {
     position: relative; overflow: hidden; display: flex; align-items: center; gap: 16px; padding: 20px 20px 28px;
     border-radius: 20px; color: #fff; border: 1px solid rgba(255,255,255,.18);
@@ -1063,6 +1063,8 @@
   .kpi-temple { background: linear-gradient(135deg, #d97706 0%, #92400e 100%); --kpi-glow: rgba(217,119,6,.42); }
   .kpi-mosque { background: linear-gradient(135deg, #059669 0%, #065f46 100%); --kpi-glow: rgba(16,185,129,.4); }
   .kpi-cdc    { background: linear-gradient(135deg, #db2777 0%, #9d174d 100%); --kpi-glow: rgba(219,39,119,.42); }
+  .kpi-pondok { background: linear-gradient(135deg, #0891b2 0%, #155e75 100%); --kpi-glow: rgba(8,145,178,.42); }
+  .kpi-tadika { background: linear-gradient(135deg, #7c3aed 0%, #4c1d95 100%); --kpi-glow: rgba(124,58,237,.42); }
   .kpi-click  { cursor: pointer; }
   .kpi-cyan   { background: linear-gradient(135deg, #0e7490 0%, #164e63 100%); --kpi-glow: rgba(6,182,212,.38); }
   .kpi-icon {
@@ -1228,11 +1230,13 @@
   /* ---------- สถานะการเรียนการสอน: เขียว = เรียนปกติ, แดง = หยุดทำการสอน, น้ำเงิน = เรียนออนไลน์ ---------- */
   .teach-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; border-radius: 16px; }
   .teach-options.invalid { outline: 2px solid #fb7185; outline-offset: 4px; }
-  /* ---------- ประเภทหน่วยงาน (โรงเรียน / วัด / มัสยิด / ศพด.) ---------- */
-  .place-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; border-radius: 16px; }
+  /* ---------- ประเภทหน่วยงาน (โรงเรียน / ศพด. / ปอเนาะ / ตาดีกา / มัสยิด / วัด) ---------- */
+  .place-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; border-radius: 16px; }
   .p-school { --t-ic: #60a5fa; --t-line: rgba(96,165,250,.5);  --t-soft: rgba(96,165,250,.08);  --t-solid: linear-gradient(135deg,#1d4ed8,#1e3a8a); --t-glow: rgba(37,99,235,.45); }
   .p-temple { --t-ic: #fbbf24; --t-line: rgba(251,191,36,.5);  --t-soft: rgba(251,191,36,.08);  --t-solid: linear-gradient(135deg,#b45309,#92400e); --t-glow: rgba(217,119,6,.45); }
   .p-mosque { --t-ic: #34d399; --t-line: rgba(52,211,153,.45); --t-soft: rgba(52,211,153,.08);  --t-solid: linear-gradient(135deg,#047857,#065f46); --t-glow: rgba(16,185,129,.45); }
+  .p-pondok { --t-ic: #22d3ee; --t-line: rgba(34,211,238,.5);  --t-soft: rgba(34,211,238,.08);  --t-solid: linear-gradient(135deg,#0e7490,#155e75); --t-glow: rgba(8,145,178,.45); }
+  .p-tadika { --t-ic: #a78bfa; --t-line: rgba(167,139,250,.5); --t-soft: rgba(167,139,250,.08); --t-solid: linear-gradient(135deg,#6d28d9,#4c1d95); --t-glow: rgba(124,58,237,.45); }
   .p-cdc    { --t-ic: #f472b6; --t-line: rgba(244,114,182,.5); --t-soft: rgba(244,114,182,.08); --t-solid: linear-gradient(135deg,#be185d,#9d174d); --t-glow: rgba(219,39,119,.45); }
   /* วัด/มัสยิด: แสดงเฉพาะช่องที่ใช้ และเรียง ชื่อ → หมู่บ้าน → หมู่ที่ → ตำบล → อำเภอ → จังหวัด */
   .only-religious { display: none; }
@@ -1578,6 +1582,24 @@
               </div>
               <div class="kpi-bar"><span id="stat-pt-cdc-bar"></span></div>
             </div>
+            <div class="kpi kpi-pondok kpi-click" role="button" tabindex="0" title="ดูรายการรายงานของปอเนาะ" onclick="openReportsByType('ปอเนาะ')" onkeydown="if(event.key==='Enter')openReportsByType('ปอเนาะ')">
+              <div class="kpi-icon"><i class="fas fa-book-quran"></i></div>
+              <div class="kpi-body">
+                <div class="kpi-label">รายงานปอเนาะ</div>
+                <div class="kpi-value" id="stat-pt-pondok">0</div>
+                <div class="kpi-sub" id="stat-pt-pondok-sub">&nbsp;</div>
+              </div>
+              <div class="kpi-bar"><span id="stat-pt-pondok-bar"></span></div>
+            </div>
+            <div class="kpi kpi-tadika kpi-click" role="button" tabindex="0" title="ดูรายการรายงานของตาดีกา" onclick="openReportsByType('ตาดีกา')" onkeydown="if(event.key==='Enter')openReportsByType('ตาดีกา')">
+              <div class="kpi-icon"><i class="fas fa-children"></i></div>
+              <div class="kpi-body">
+                <div class="kpi-label">รายงานตาดีกา</div>
+                <div class="kpi-value" id="stat-pt-tadika">0</div>
+                <div class="kpi-sub" id="stat-pt-tadika-sub">&nbsp;</div>
+              </div>
+              <div class="kpi-bar"><span id="stat-pt-tadika-bar"></span></div>
+            </div>
             <div class="kpi kpi-blue">
               <div class="kpi-icon"><i class="fas fa-baht-sign"></i></div>
               <div class="kpi-body">
@@ -1745,6 +1767,8 @@
                     <option value="วัด">วัด</option>
                     <option value="มัสยิด">มัสยิด</option>
                     <option value="ศพด.">ศพด.</option>
+                    <option value="ปอเนาะ">ปอเนาะ</option>
+                    <option value="ตาดีกา">ตาดีกา</option>
                   </select>
                 </div>
                 <div class="form-group" id="filter-aff-group" style="display:none;"><label>สังกัด</label>
@@ -1796,6 +1820,14 @@
                     <label class="teach-opt p-cdc">
                       <input type="radio" name="rf-place" value="ศพด." onchange="onPlaceTypeChange()">
                       <i class="fas fa-child-reaching"></i><span>ศพด.<small>ศูนย์พัฒนาเด็กเล็ก</small></span>
+                    </label>
+                    <label class="teach-opt p-pondok">
+                      <input type="radio" name="rf-place" value="ปอเนาะ" onchange="onPlaceTypeChange()">
+                      <i class="fas fa-book-quran"></i><span>ปอเนาะ<small>สถาบันศึกษาปอเนาะ</small></span>
+                    </label>
+                    <label class="teach-opt p-tadika">
+                      <input type="radio" name="rf-place" value="ตาดีกา" onchange="onPlaceTypeChange()">
+                      <i class="fas fa-children"></i><span>ตาดีกา<small>ศูนย์อิสลามประจำมัสยิด</small></span>
                     </label>
                   </div>
                 </div>
@@ -2016,6 +2048,8 @@
                     <option value="วัด">วัด</option>
                     <option value="มัสยิด">มัสยิด</option>
                     <option value="ศพด.">ศพด.</option>
+                    <option value="ปอเนาะ">ปอเนาะ</option>
+                    <option value="ตาดีกา">ตาดีกา</option>
                   </select>
                 </div>
                 <div class="form-group" id="exp-aff-group" style="display:none;"><label>สังกัด</label>
@@ -2208,7 +2242,7 @@
         <form id="school-form" onsubmit="event.preventDefault(); submitSchool();">
           <div class="form-row">
             <div class="form-group" style="flex:0 0 160px;"><label for="sf-place-type">ประเภท</label>
-              <select id="sf-place-type" class="form-control"><option value="โรงเรียน">โรงเรียน</option><option value="วัด">วัด</option><option value="มัสยิด">มัสยิด</option><option value="ศพด.">ศพด.</option></select>
+              <select id="sf-place-type" class="form-control"><option value="โรงเรียน">โรงเรียน</option><option value="วัด">วัด</option><option value="มัสยิด">มัสยิด</option><option value="ศพด.">ศพด.</option><option value="ปอเนาะ">ปอเนาะ</option><option value="ตาดีกา">ตาดีกา</option></select>
             </div>
             <div class="form-group" style="flex:0 0 200px;"><label for="sf-code">รหัสหน่วยงาน</label><input type="text" id="sf-code" class="form-control" inputmode="numeric" maxlength="20" placeholder="เช่น 1050130001"></div>
             <div class="form-group"><label for="sf-name">ชื่อหน่วยงาน *</label><input type="text" id="sf-name" class="form-control" required></div>
@@ -2437,14 +2471,16 @@ function teachChip(v) {
   return '<span class="teach-chip ' + TEACH_CLS[v] + '"><i class="fas ' + TEACH_ICON[v] + '"></i> ' + escapeHtml(v) + '</span>';
 }
 // ประเภทหน่วยงาน: ค่าว่าง (ข้อมูลเดิม) = โรงเรียน — ต้องตรงกับ PLACE_TYPES_ ฝั่งเซิร์ฟเวอร์
-var PLACE_TYPES = ['โรงเรียน', 'วัด', 'มัสยิด', 'ศพด.'];
-var PLACE_CLS  = { 'โรงเรียน': 'p-school', 'วัด': 'p-temple', 'มัสยิด': 'p-mosque', 'ศพด.': 'p-cdc' };
-var PLACE_ICON = { 'โรงเรียน': 'fa-school', 'วัด': 'fa-vihara', 'มัสยิด': 'fa-mosque', 'ศพด.': 'fa-child-reaching' };
+var PLACE_TYPES = ['โรงเรียน', 'ศพด.', 'ปอเนาะ', 'ตาดีกา', 'มัสยิด', 'วัด'];
+var PLACE_CLS  = { 'โรงเรียน': 'p-school', 'วัด': 'p-temple', 'มัสยิด': 'p-mosque', 'ศพด.': 'p-cdc', 'ปอเนาะ': 'p-pondok', 'ตาดีกา': 'p-tadika' };
+var PLACE_ICON = { 'โรงเรียน': 'fa-school', 'วัด': 'fa-vihara', 'มัสยิด': 'fa-mosque', 'ศพด.': 'fa-child-reaching', 'ปอเนาะ': 'fa-book-quran', 'ตาดีกา': 'fa-children' };
 var PLACE_UI = {
   'โรงเรียน': { code: 'รหัสสถานศึกษา', name: 'ชื่อโรงเรียน', ph: 'ชื่อโรงเรียน/วิทยาลัย', rooms: 'ห้องเรียนได้รับผลกระทบ', people: 'จำนวนนักเรียนได้รับผลกระทบ', teach: true, aff: true, online: true },
   'วัด':     { code: 'รหัสวัด (ถ้ามี)', name: 'ชื่อวัด *', ph: 'เช่น วัดชลธาราสิงเห', rooms: 'อาคาร/กุฏิได้รับผลกระทบ', people: 'จำนวนพระภิกษุที่ได้รับผลกระทบ (รูป)', unit: 'รูป', teach: false, aff: false, religious: true },
   'มัสยิด':  { code: 'รหัสมัสยิด (ถ้ามี)', name: 'ชื่อมัสยิด *', ph: 'เช่น มัสยิดกลางจังหวัดนราธิวาส', rooms: 'อาคารได้รับผลกระทบ', people: 'จำนวนผู้ได้รับผลกระทบ (คน)', unit: 'คน', teach: false, aff: false, religious: true },
-  'ศพด.':    { code: 'รหัสศูนย์ (ถ้ามี)', name: 'ชื่อศูนย์พัฒนาเด็กเล็ก', ph: 'เช่น ศพด.บ้านทอน', rooms: 'ห้องเรียนได้รับผลกระทบ', people: 'จำนวนเด็กเล็กได้รับผลกระทบ', teach: true, aff: true }
+  'ศพด.':    { code: 'รหัสศูนย์ (ถ้ามี)', name: 'ชื่อศูนย์พัฒนาเด็กเล็ก', ph: 'เช่น ศพด.บ้านทอน', rooms: 'ห้องเรียนได้รับผลกระทบ', people: 'จำนวนเด็กเล็กได้รับผลกระทบ', teach: true, aff: true },
+  'ปอเนาะ':  { code: 'เลขที่ใบอนุญาต/รหัส (ถ้ามี)', name: 'ชื่อสถาบันศึกษาปอเนาะ', ph: 'เช่น สถาบันศึกษาปอเนาะ...', rooms: 'อาคาร/ห้องเรียนได้รับผลกระทบ', people: 'จำนวนผู้เรียนได้รับผลกระทบ', teach: true, aff: true, online: true },
+  'ตาดีกา':  { code: 'รหัสศูนย์ (ถ้ามี)', name: 'ชื่อศูนย์ตาดีกา', ph: 'เช่น ตาดีกามัสยิด...', rooms: 'ห้องเรียนได้รับผลกระทบ', people: 'จำนวนนักเรียนตาดีกาได้รับผลกระทบ', teach: true, aff: true }
 };
 function placeTypeOf(r) { var t = String((r && r.place_type) || '').trim(); return PLACE_TYPES.indexOf(t) > -1 ? t : 'โรงเรียน'; }
 function placeChip(r) {
@@ -2466,6 +2502,7 @@ function onPlaceTypeChange() {
   }
   var aff = $('#rf-affiliation');
   if (t === 'ศพด.' && aff && !aff.value) aff.value = 'ศพด.';
+  if ((t === 'ปอเนาะ' || t === 'ตาดีกา') && aff && (!aff.value || aff.value === 'ศพด.')) aff.value = 'สช. (นอกระบบ)';
 }
 // เปลี่ยนชื่อช่อง และซ่อนช่องที่ไม่เกี่ยวกับวัด/มัสยิด (สังกัด, สถานะการเรียนการสอน)
 function applyPlaceTypeUI() {
@@ -2947,7 +2984,7 @@ function renderStats(s) {
   bar('stat-severe-bar', pct(s.severeCount));
   // จำนวนรายงานแยกตามประเภทหน่วยงาน (แทนกล่อง รอดำเนินการ / อนุมัติแล้ว)
   var bp = s.byPlaceType || {};
-  [['school', 'โรงเรียน'], ['temple', 'วัด'], ['mosque', 'มัสยิด'], ['cdc', 'ศพด.']].forEach(function(k) {
+  [['school', 'โรงเรียน'], ['temple', 'วัด'], ['mosque', 'มัสยิด'], ['cdc', 'ศพด.'], ['pondok', 'ปอเนาะ'], ['tadika', 'ตาดีกา']].forEach(function(k) {
     var n = num(bp[k[1]]);
     set('stat-pt-' + k[0], formatNumber(n));
     set('stat-pt-' + k[0] + '-sub', pct(n) + '% ของรายงานทั้งหมด');
@@ -4267,7 +4304,7 @@ var SB_FLOOD = [
 ];
 function sbStatuses(t) {
   if (t === 'วัด' || t === 'มัสยิด') return SB_WORSHIP;
-  if (t === 'ศพด.') return SB_TEACH.slice(0, 2);   // ศพด. ไม่มีเรียนออนไลน์
+  if (t === 'ศพด.' || t === 'ตาดีกา') return SB_TEACH.slice(0, 2);   // ศพด./ตาดีกา ไม่มีเรียนออนไลน์
   return SB_TEACH;
 }
 var SB_STATUSES = SB_TEACH;
@@ -4334,7 +4371,7 @@ function renderStatusBoard() {
 
   var T = SB.type, isTeach = !(T === 'วัด' || T === 'มัสยิด');
   SB_STATUSES = sbStatuses(T);
-  var noun = { 'โรงเรียน': 'โรงเรียน', 'วัด': 'วัด', 'มัสยิด': 'มัสยิด', 'ศพด.': 'ศพด.' }[T];
+  var noun = { 'โรงเรียน': 'โรงเรียน', 'วัด': 'วัด', 'มัสยิด': 'มัสยิด', 'ศพด.': 'ศพด.', 'ปอเนาะ': 'สถาบันศึกษาปอเนาะ', 'ตาดีกา': 'ศูนย์ตาดีกา' }[T];
   var types = $('#sb-types');
   if (types) types.innerHTML = PLACE_TYPES.map(function(t) {
     return '<button type="button" class="sub-tab' + (t === T ? ' active' : '') + '" aria-pressed="' + (t === T) + '" onclick="setStatusType(' + jsArg(t) + ')">' +
@@ -4350,6 +4387,7 @@ function renderStatusBoard() {
   var totEl = $('#sb-totals'), tt = SB.totals;
   if (totEl) {
     var peopleLbl = { 'โรงเรียน': 'นักเรียนได้รับผลกระทบ (คน)', 'ศพด.': 'เด็กเล็กได้รับผลกระทบ (คน)',
+                      'ปอเนาะ': 'ผู้เรียนได้รับผลกระทบ (คน)', 'ตาดีกา': 'นักเรียนตาดีกาได้รับผลกระทบ (คน)',
                       'วัด': 'พระภิกษุได้รับผลกระทบ (รูป)', 'มัสยิด': 'ผู้ได้รับผลกระทบ (คน)' }[T];
     var tile = function(v, label) { return '<div class="sb-tot"><b>' + v + '</b><span>' + escapeHtml(label) + '</span></div>'; };
     totEl.innerHTML = !tt ? '' :
