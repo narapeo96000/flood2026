@@ -79,6 +79,19 @@ app.get('/api/sync/image-folders', async (c) => {
   const { results: done } = await c.env.DB.prepare('SELECT legacy_file_id FROM report_images WHERE legacy_file_id IS NOT NULL').all<{ legacy_file_id: string }>();
   return c.json({ folders: results, imported: done.map((d) => d.legacy_file_id) });
 });
+// สำรองรูปลง Drive: สคริปต์ legacy/gas/BackupImages.gs ขอรายการรูปใหม่ตามลำดับเวลา แล้วดาวน์โหลดจาก /api/images/<id>
+app.get('/api/sync/images-since', async (c) => {
+  const since = String(c.req.query('since') || '');
+  const after = String(c.req.query('after') || '');
+  const { results } = await c.env.DB.prepare(
+    `SELECT i.id, i.report_id, i.name, i.content_type, i.size, i.created_at,
+            r.school_name, r.district, r.report_date
+     FROM report_images i JOIN reports r ON r.id = i.report_id
+     WHERE i.created_by <> 'migration' AND (i.created_at > ? OR (i.created_at = ? AND i.id > ?))
+     ORDER BY i.created_at, i.id LIMIT 100`
+  ).bind(since, since, after).all();
+  return c.json({ images: results });
+});
 app.post('/api/sync/images', async (c) => {
   const reportId = String(c.req.header('x-report-id') || '');
   const fileId = String(c.req.header('x-file-id') || '').slice(0, 100);

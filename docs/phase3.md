@@ -80,6 +80,13 @@
 - endpoint: `GET /api/sync/image-folders`, `POST /api/sync/images` (Bearer SHEETS_SYNC_KEY, ตรวจ magic bytes, ไม่เกิน 15MB/ไฟล์)
 - ปัจจุบันมี 4 รายงานที่มีโฟลเดอร์รูปเดิม
 
+### สำรองรูปลง Google Drive (R2 เป็นที่เก็บหลัก)
+- `legacy/gas/BackupImages.gs` วางในโปรเจกต์เดียวกับ SyncToSheet แล้ว Run `installSyncTrigger` อีกครั้ง → ทุก 15 นาที ซิงก์ Sheet แล้วสำรองรูปใหม่
+- โฟลเดอร์ `FLOOD CARE - รูปสำรอง/<วันที่รายงาน> <สถานศึกษา> (<รหัส 8 ตัว>)/` ใน Drive ของบัญชีที่รันสคริปต์ (ไม่เปิดแชร์)
+- จำตำแหน่งล่าสุด (BACKUP_SINCE/BACKUP_AFTER) จึงไม่สำรองซ้ำ; รูปที่ย้ายมาจาก Drive เดิมไม่สำรองซ้ำ; รูปที่ลบในระบบยังอยู่ใน Drive
+- ถ้า Google ขัดข้อง ระบบรายงานยังรับรูปได้ตามปกติ (สำรองตามทีหลัง)
+- endpoint: `GET /api/sync/images-since?since=&after=` (Bearer SHEETS_SYNC_KEY)
+
 ### แจ้งผลอนุมัติทาง LINE
 - ต้องมี LINE Official Account (Messaging API channel) ใน **Provider เดียวกัน** (น้องศึกษา) กับ LINE Login channel
 - ตั้ง `npx wrangler secret put LINE_MESSAGING_TOKEN` (Channel access token แบบ long-lived)

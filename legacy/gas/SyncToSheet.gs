@@ -8,6 +8,7 @@
         FLOODCARE_URL  = https://flood2026.narapeo96000.workers.dev
         FLOODCARE_KEY  = (ค่าเดียวกับ secret SHEETS_SYNC_KEY ของ Worker)
    3. เลือกฟังก์ชัน installSyncTrigger → Run (อนุญาตสิทธิ์) → จะซิงก์ทุก 15 นาที
+      (ถ้าวาง BackupImages.gs ไว้ด้วย จะสำรองรูปลง Drive ในรอบเดียวกัน)
    ซิงก์ทันที: เลือก syncFloodCare → Run
    ==================================================================== */
 
@@ -45,8 +46,14 @@ function syncFloodCare() {
 
 function installSyncTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'syncFloodCare') ScriptApp.deleteTrigger(t);
+    if (['syncFloodCare', 'syncAll'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('syncFloodCare').timeBased().everyMinutes(15).create();
+  ScriptApp.newTrigger('syncAll').timeBased().everyMinutes(15).create();
+  syncAll();
+}
+
+/** ซิงก์ Sheet แล้วสำรองรูปลง Drive (ถ้ามีไฟล์ BackupImages.gs ในโปรเจกต์) */
+function syncAll() {
   syncFloodCare();
+  if (typeof backupImages === 'function') backupImages();
 }
