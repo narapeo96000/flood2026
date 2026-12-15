@@ -182,7 +182,9 @@ let hotlines = [];
 /* ---------- ทะเบียนสถานศึกษา ---------- */
 async function loadSchools() {
   const s = await api('/admin/schools/summary');
-  $('#school-summary').textContent = `มีในทะเบียน ${s.total} แห่ง (มีรหัส ${s.with_code}) · รายงานที่ผูกกับทะเบียนแล้ว ${s.linked_reports}/${s.reports}`;
+  $('#school-summary').textContent = `มีในทะเบียน ${s.total} แห่ง (มีรหัส ${s.with_code}) · นักเรียนรวม ${Number(s.students || 0).toLocaleString('th-TH')} คน`
+    + ` · รายงานที่ผูกกับทะเบียนแล้ว ${s.linked_reports}/${s.reports}`
+    + (s.gdcatalog ? ` · ดึงจาก GD-Catalog ล่าสุด ${thTime(s.gdcatalog.at)} (ข้อมูลปี ${s.gdcatalog.year})` : ' · ยังไม่เคยดึงจาก GD-Catalog');
 }
 function initSchools() {
   $('#school-import').onsubmit = async (e) => {
@@ -197,6 +199,17 @@ function initSchools() {
       f.reset();
       loadSchools();
     } catch (err) { out.textContent = err.message; }
+  };
+  $('#school-gdc').onclick = async (e) => {
+    const out = $('#school-gdc-result');
+    e.target.disabled = true;
+    out.textContent = 'กำลังดึงข้อมูล…';
+    try {
+      const r = await api('/admin/schools/gdcatalog', { method: 'POST', body: {} });
+      out.textContent = `ข้อมูลปี ${r.year}: เพิ่ม ${r.added} · ปรับปรุง ${r.updated} · ข้าม ${r.skipped} · ผูกรายงาน ${r.linked}`;
+      loadSchools();
+    } catch (err) { out.textContent = err.message; }
+    e.target.disabled = false;
   };
   $('#school-from-reports').onclick = async () => {
     const out = $('#school-from-result');

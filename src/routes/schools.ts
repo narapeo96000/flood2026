@@ -48,9 +48,11 @@ schools.get('/summary', async (c) => {
     `SELECT (SELECT COUNT(*) FROM schools) AS total,
             (SELECT COUNT(*) FROM schools WHERE school_code IS NOT NULL AND school_code <> '') AS with_code,
             (SELECT COUNT(*) FROM reports WHERE school_id IS NOT NULL AND school_id <> '') AS linked_reports,
-            (SELECT COUNT(*) FROM reports) AS reports`
-  ).first();
-  return c.json(s);
+            (SELECT COUNT(*) FROM reports) AS reports,
+            (SELECT SUM(students) FROM schools WHERE active = 1) AS students,
+            (SELECT value FROM settings WHERE key = 'gdcatalog_schools_synced') AS gdcatalog`
+  ).first<any>();
+  return c.json({ ...s, gdcatalog: s?.gdcatalog ? JSON.parse(s.gdcatalog) : null });
 });
 
 schools.post('/import', async (c) => {
@@ -113,10 +115,102 @@ schools.post('/import', async (c) => {
     }
   }
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
-  const linked = await linkReports(db);
+  const linked = (await linkReports(db)) + (await linkByName(db));
   await audit(db, c.get('session').uid, 'schools_import', '', { added, updated, skipped });
   return c.json({ ok: true, added, updated, skipped, linked, errors });
 });
+
+/* ---------- ดึงจาก GD-Catalog จังหวัดนราธิวาส (ชุดข้อมูล "จำนวนนักเรียนรายสถานศึกษา") ---------- */
+const GDC_BASE = 'https://narathiwat.gdcatalog.go.th';
+const GDC_DATASET = '215';
+
+/** ชื่อสถานศึกษาสำหรับจับคู่: ตัดคำนำหน้า โรงเรียน/รร. และช่องว่าง */
+export const schoolKey = (name: unknown, district: unknown) =>
+  String(name ?? '').replace(/^\s*(โรงเรียน|รร\.?)\s*/, '').replace(/\s+/g, '').toLowerCase() + '|' +
+  String(district ?? '').replace(/^(อ\.|อำเภอ)\s*/, '').trim();
+
+/** หน่วยงาน/สังกัดใน GD-Catalog → affiliations.id ในระบบ */
+export function gdcAffiliation(group: string, agency: string, name: string): string {
+  const m = agency.match(/สพป\.?\s*นธ\.?\s*(?:เขต)?\s*([123])/);
+  if (m) return 'สพป.นธ ' + m[1];
+  if (/สพม/.test(agency)) return 'สพม.นธ';
+  if (/สำนักบริหารงานการศึกษา|การศึกษาพิเศษ|สศศ/.test(agency)) return 'สศศ.'; // ศูนย์การศึกษาพิเศษ / ราชประชานุเคราะห์
+  if (group === 'สช.') return 'สช. (ในระบบ)';
+  if (group === 'กรมส่งเสริมการปกครองท้องถิ่น' || group === 'มท.') return /^ศพด/.test(name) ? 'ศพด.' : 'อปท./เทศบาล';
+  if (['สกร.', 'อว.', 'ตร.', 'สอศ.'].includes(group)) return group;
+  return 'อื่นๆ';
+}
+
+schools.post('/gdcatalog', async (c) => {
+  const db = c.env.DB;
+  // หา URL ไฟล์ CSV ล่าสุดของชุดข้อมูล (รับเฉพาะโดเมน gdcatalog ของจังหวัด)
+  const pkg = await fetch(`${GDC_BASE}/api/3/action/package_show?id=${GDC_DATASET}`).then((r) => (r.ok ? r.json<any>() : null)).catch(() => null);
+  const res = pkg?.result?.resources?.find((r: any) => String(r.format).toUpperCase() === 'CSV');
+  const url = String(res?.url || '');
+  if (!url.startsWith(GDC_BASE + '/')) return c.json({ message: 'ไม่พบไฟล์ CSV ใน GD-Catalog (ระบบต้นทางอาจขัดข้อง ลองใหม่ภายหลัง)' }, 502);
+  const csvRes = await fetch(url).catch(() => null);
+  if (!csvRes || !csvRes.ok) return c.json({ message: 'ดาวน์โหลดไฟล์จาก GD-Catalog ไม่สำเร็จ' }, 502);
+  const rows = parseCsv(await csvRes.text());
+  const head = rows[0]?.map((h) => h.trim()) || [];
+  const col = (n: string) => head.indexOf(n);
+  const iYear = col('ปี'), iGroup = col('สังกัด'), iAgency = col('หน่วยงาน'), iName = col('สถานศึกษา'), iDist = col('อำเภอ'), iStu = col('จำนวนนักเรียน');
+  if (iName < 0 || iDist < 0) return c.json({ message: 'รูปแบบไฟล์ GD-Catalog เปลี่ยนไป (ไม่พบคอลัมน์ สถานศึกษา/อำเภอ)' }, 502);
+
+  const existing = (await db.prepare('SELECT id, name, district FROM schools').all<any>()).results;
+  const byKey = new Map(existing.map((s) => [schoolKey(s.name, s.district), s.id]));
+  const stmts: D1PreparedStatement[] = [];
+  let added = 0, updated = 0, skipped = 0, year = '';
+  for (const r of rows.slice(1)) {
+    const name = (r[iName] || '').trim().slice(0, 200);
+    const district = (r[iDist] || '').trim().slice(0, 100);
+    if (!name || !district) { skipped++; continue; }
+    const aff = gdcAffiliation((r[iGroup] || '').trim(), (r[iAgency] || '').trim(), name);
+    const pt = /^ศพด/.test(name) ? 'ศพด.' : 'โรงเรียน';
+    const stu = /^\d+$/.test((r[iStu] || '').trim()) ? Number(r[iStu]) : null;
+    year = (r[iYear] || '').trim() || year;
+    const key = schoolKey(name, district);
+    const id = byKey.get(key);
+    if (id) {
+      // ไม่ทับรหัส/พิกัด/ที่อยู่ที่เติมไว้ในระบบ
+      stmts.push(db.prepare(
+        `UPDATE schools SET affiliation_id = ?, place_type = ?, district = ?, students = ?, data_year = ?, source = COALESCE(source, 'gdcatalog'), active = 1 WHERE id = ?`
+      ).bind(aff, pt, district, stu, year || null, id));
+      updated++;
+    } else {
+      const nid = crypto.randomUUID();
+      stmts.push(db.prepare(
+        `INSERT INTO schools (id, name, place_type, affiliation_id, province, district, students, data_year, source, active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'gdcatalog', 1)`
+      ).bind(nid, name, pt, aff, c.env.DEFAULT_PROVINCE, district, stu, year || null));
+      byKey.set(key, nid);
+      added++;
+    }
+  }
+  for (let i = 0; i < stmts.length; i += 100) await db.batch(stmts.slice(i, i + 100));
+  const linked = await linkByName(db);
+  await setSetting(db, 'gdcatalog_schools_synced', JSON.stringify({ at: new Date().toISOString(), year, added, updated }));
+  await audit(db, c.get('session').uid, 'schools_gdcatalog', '', { year, added, updated, skipped, linked });
+  return c.json({ ok: true, year, added, updated, skipped, linked });
+});
+
+/** ผูกรายงานที่ยังไม่ผูก ด้วยชื่อ (ตัดคำว่า โรงเรียน) + อำเภอ */
+async function linkByName(db: D1Database) {
+  const [{ results: sc }, { results: rp }] = await Promise.all([
+    db.prepare('SELECT id, name, district FROM schools').all<any>(),
+    db.prepare("SELECT id, school_name, district FROM reports WHERE (school_id IS NULL OR school_id = '') AND school_name IS NOT NULL AND school_name <> ''").all<any>(),
+  ]);
+  const byKey = new Map(sc.map((s) => [schoolKey(s.name, s.district), s.id]));
+  const stmts = rp
+    .map((r) => [r.id, byKey.get(schoolKey(r.school_name, r.district))])
+    .filter(([, sid]) => sid)
+    .map(([rid, sid]) => db.prepare('UPDATE reports SET school_id = ? WHERE id = ?').bind(sid, rid));
+  for (let i = 0; i < stmts.length; i += 100) await db.batch(stmts.slice(i, i + 100));
+  return stmts.length;
+}
+
+async function setSetting(db: D1Database, key: string, value: string) {
+  await db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, value).run();
+}
 
 /** สร้างทะเบียนจากรายงานเดิม (ชื่อ/รหัส/อำเภอ/สังกัด ที่ผู้รายงานกรอก) */
 schools.post('/from-reports', async (c) => {
@@ -146,7 +240,7 @@ schools.post('/from-reports', async (c) => {
     `UPDATE reports SET school_id = (SELECT s.id FROM schools s WHERE s.name = reports.school_name AND COALESCE(s.district, '') = COALESCE(reports.district, '') LIMIT 1)
      WHERE (school_id IS NULL OR school_id = '') AND (school_code IS NULL OR school_code = '')`
   ).run();
-  const linked = await linkReports(db);
+  const linked = (await linkReports(db)) + (await linkByName(db));
   await audit(db, c.get('session').uid, 'schools_from_reports', '', { added });
   return c.json({ ok: true, added, linked });
 });
