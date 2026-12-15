@@ -453,8 +453,36 @@
   }
   table tr:hover td { background: rgba(59,130,246,0.03); }
   table .actions { white-space: nowrap; }
-  #reports-tbody td.actions { white-space: normal; min-width: 112px; max-width: 150px; }
-  #reports-tbody td.actions .btn { margin: 2px 0; }
+  #reports-tbody td.actions { white-space: nowrap; width: 56px; text-align: center; }
+  /* ---------- เมนูสามจุด (⋮) ---------- */
+  .kebab-btn {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+    color: var(--text); cursor: pointer; font-size: 16px; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .kebab-btn:hover, .kebab-btn[aria-expanded="true"] { background: var(--surface-alt); border-color: var(--border); }
+  .kebab-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .kebab-menu {
+    position: fixed; z-index: 3000; min-width: 196px; padding: 6px; border-radius: 12px;
+    background: var(--surface-solid, var(--surface)); border: 1px solid var(--border);
+    box-shadow: 0 12px 32px rgba(0,0,0,.35); animation: kebabIn .12s ease-out;
+  }
+  .kebab-menu[hidden] { display: none; }
+  .kebab-menu button {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+  }
+  .kebab-menu button i { width: 18px; text-align: center; }
+  .kebab-menu button:hover, .kebab-menu button:focus-visible { background: var(--surface-alt); outline: none; }
+  .kebab-menu button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+  .kebab-menu button[disabled] { opacity: .45; cursor: not-allowed; }
+  .kebab-menu .k-view i { color: var(--accent); }
+  .kebab-menu .k-edit i { color: var(--primary-light); }
+  .kebab-menu .k-approve i { color: #34d399; }
+  .kebab-menu .k-reject i { color: #fbbf24; }
+  .kebab-menu .k-delete, .kebab-menu .k-delete i { color: #f87171; }
+  .kebab-menu hr { border: 0; border-top: 1px solid var(--border); margin: 6px 4px; }
+  @keyframes kebabIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .kebab-menu { animation: none; } }
 
   /* ==================== Badges ==================== */
   .badge-status {
@@ -3636,11 +3664,8 @@ function renderReportsTable(reports) {
       '<td>' + teachChip(r.teaching_status) + '</td>' +
       '<td>' + statusBadge(r.status) + '</td>' +
       '<td class="actions">' +
-        '<button class="btn btn-sm btn-secondary" onclick="viewReport(' + jsArg(r.id) + ')" aria-label="ดูรายงาน"><i class="fas fa-eye"></i></button> ' +
-        (canEditReport(r) ? '<button class="btn btn-sm btn-primary" onclick="editReport(' + jsArg(r.id) + ')" aria-label="แก้ไข"><i class="fas fa-edit"></i></button> ' : '') +
-        (canApproveReport() ? '<button class="btn btn-sm btn-success" onclick="approveReportAction(' + jsArg(r.id) + ', \'approved\')" aria-label="อนุมัติ"><i class="fas fa-check"></i></button> ' +
-          '<button class="btn btn-sm btn-danger" onclick="approveReportAction(' + jsArg(r.id) + ', \'rejected\')" aria-label="ไม่อนุมัติ"><i class="fas fa-times"></i></button>' : '') +
-        (adm ? ' <button class="btn btn-sm btn-del" onclick="deleteReportAction(' + jsArg(r.id) + ', ' + jsArg(r.school_name || '') + ')" title="ลบรายงาน" aria-label="ลบรายงาน"><i class="fas fa-trash-can"></i></button>' : '') +
+        '<button type="button" class="kebab-btn" aria-haspopup="menu" aria-expanded="false" aria-label="จัดการรายงาน ' + escapeHtml(r.school_name || '') + '"' +
+        ' title="จัดการรายงาน" data-id="' + escapeHtml(r.id) + '" onclick="openReportMenu(this, event)"><i class="fas fa-ellipsis-vertical"></i></button>' +
       '</td></tr>';
   }).join('');
   updateBulkBar();
@@ -3706,6 +3731,78 @@ function deleteSelectedReports() {
   confirmDelete('ลบ ' + ids.length + ' รายงาน?', '<div style="text-align:left;max-height:180px;overflow:auto;margin-bottom:8px;">' + names + '</div>' +
     'รูปภาพและรายการความเสียหายของรายงานเหล่านี้จะถูกลบด้วย<br><span style="color:#f87171;">ลบแล้วกู้คืนในระบบไม่ได้</span>')
     .then(function(r) { if (r.isConfirmed) runDeleteReports(ids); });
+}
+
+// ---------- เมนูสามจุด (⋮) ของแต่ละรายงาน ----------
+var KEBAB = { el: null, btn: null };
+function closeReportMenu(focusBtn) {
+  if (!KEBAB.el || KEBAB.el.hidden) return;
+  KEBAB.el.hidden = true;
+  if (KEBAB.btn) { KEBAB.btn.setAttribute('aria-expanded', 'false'); if (focusBtn) KEBAB.btn.focus(); }
+  KEBAB.btn = null;
+}
+function openReportMenu(btn, ev) {
+  if (ev) ev.stopPropagation();
+  if (KEBAB.btn === btn && KEBAB.el && !KEBAB.el.hidden) { closeReportMenu(true); return; }
+  closeReportMenu(false);
+  var id = btn.getAttribute('data-id');
+  var r = (APP.reportsAll || []).find(function(x) { return String(x.id) === String(id); });
+  if (!r) return;
+  if (!KEBAB.el) {
+    KEBAB.el = document.createElement('div');
+    KEBAB.el.className = 'kebab-menu'; KEBAB.el.setAttribute('role', 'menu'); KEBAB.el.hidden = true;
+    document.body.appendChild(KEBAB.el);
+    KEBAB.el.addEventListener('click', function(e) {
+      var b = e.target.closest('button[data-act]');
+      if (!b || b.disabled) return;
+      var act = b.getAttribute('data-act'), rid = KEBAB.el.getAttribute('data-id'), nm = KEBAB.el.getAttribute('data-name');
+      closeReportMenu(false);
+      if (act === 'view') viewReport(rid);
+      else if (act === 'edit') editReport(rid);
+      else if (act === 'approve') approveReportAction(rid, 'approved');
+      else if (act === 'reject') approveReportAction(rid, 'rejected');
+      else if (act === 'delete') deleteReportAction(rid, nm);
+    });
+    KEBAB.el.addEventListener('keydown', function(e) {
+      var items = [].slice.call(KEBAB.el.querySelectorAll('button:not([disabled])'));
+      var i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+      else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeReportMenu(true); }
+      else if (e.key === 'Tab') closeReportMenu(false);
+    });
+    document.addEventListener('click', function(e) { if (KEBAB.el && !KEBAB.el.contains(e.target)) closeReportMenu(false); });
+    window.addEventListener('resize', function() { closeReportMenu(false); });
+    window.addEventListener('scroll', function() { closeReportMenu(false); }, true);
+  }
+  var item = function(act, icon, label, ok, why) {
+    return '<button type="button" role="menuitem" class="k-' + act + '" data-act="' + act + '"' +
+      (ok ? '' : ' disabled aria-disabled="true" title="' + escapeHtml(why || 'ไม่มีสิทธิ์') + '"') +
+      '><i class="fas ' + icon + '"></i>' + label + '</button>';
+  };
+  var appr = canApproveReport(), del = canDeleteReport();
+  KEBAB.el.setAttribute('data-id', r.id);
+  KEBAB.el.setAttribute('data-name', r.school_name || '');
+  KEBAB.el.setAttribute('aria-label', 'จัดการรายงาน ' + (r.school_name || ''));
+  KEBAB.el.innerHTML =
+    item('view', 'fa-eye', 'ดูรายงาน', true) +
+    item('edit', 'fa-pen-to-square', 'แก้ไขรายงาน', canEditReport(r), r.status === 'approved' ? 'รายงานอนุมัติแล้ว แก้ไขได้เฉพาะผู้ดูแลระบบ' : 'แก้ไขได้เฉพาะเจ้าของรายงานหรือผู้ดูแลระบบ') +
+    (appr ? '<hr>' +
+      item('approve', 'fa-circle-check', 'อนุมัติรายงาน', r.status !== 'approved', 'อนุมัติแล้ว') +
+      item('reject', 'fa-circle-xmark', 'ไม่อนุมัติรายงาน', r.status !== 'rejected', 'ไม่อนุมัติแล้ว') : '') +
+    (del ? '<hr>' + item('delete', 'fa-trash-can', 'ลบรายงาน', true) : '');
+  // วางเมนูใต้ปุ่ม ชิดขวา และพลิกขึ้นถ้าล้นจอ
+  KEBAB.el.hidden = false;
+  var b = btn.getBoundingClientRect(), m = KEBAB.el.getBoundingClientRect();
+  var left = Math.max(8, Math.min(b.right - m.width, window.innerWidth - m.width - 8));
+  var top = b.bottom + 4;
+  if (top + m.height > window.innerHeight - 8) top = Math.max(8, b.top - m.height - 4);
+  KEBAB.el.style.left = left + 'px'; KEBAB.el.style.top = top + 'px';
+  KEBAB.btn = btn; btn.setAttribute('aria-expanded', 'true');
+  var first = KEBAB.el.querySelector('button:not([disabled])');
+  if (first) first.focus();
 }
 
 // ต้องตรงกับกฎฝั่งเซิร์ฟเวอร์ (AccessControl.gs) — ฝั่งนี้แค่ซ่อนปุ่ม เซิร์ฟเวอร์เป็นตัวตัดสินจริง
