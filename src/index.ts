@@ -5,6 +5,7 @@ import { processPushJobs } from './lib/push';
 import { refreshSources } from './lib/sources';
 import pub from './routes/public';
 import { adminRoutes, authRoutes } from './routes/admin';
+import rpc, { imageRoute } from './rpc';
 
 const app = new Hono<AppEnv>();
 
@@ -50,6 +51,8 @@ app.get('/api/health', async (c) => {
 app.route('/api', pub);
 app.route('/api/auth', authRoutes);
 app.route('/api/admin', adminRoutes);
+app.route('/api/rpc', rpc);
+app.route('/api/images', imageRoute);
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
 export default {
@@ -60,7 +63,12 @@ export default {
       ctx.waitUntil(
         refreshSources(env).then(async (r) => {
           console.log('refresh', JSON.stringify(r));
-          await env.DB.prepare("DELETE FROM cache WHERE expires_at IS NOT NULL AND expires_at < strftime('%Y-%m-%dT%H:%M:%fZ','now')").run();
+          const now = Date.now();
+          await env.DB.batch([
+            env.DB.prepare("DELETE FROM cache WHERE expires_at IS NOT NULL AND expires_at < strftime('%Y-%m-%dT%H:%M:%fZ','now')"),
+            env.DB.prepare('DELETE FROM sessions WHERE expires_at < ? OR last_seen + idle_sec * 1000 < ?').bind(now, now),
+            env.DB.prepare('DELETE FROM counters WHERE expires_at < ?').bind(now),
+          ]);
           await processPushJobs(env);
         })
       );

@@ -111,3 +111,5 @@ dialog h2 { margin-top: 0; }
 .tabbar a.on { color: var(--blue); font-weight: 700; }
 
 .leaflet-popup-content { font-family: inherit; font-size: .9rem; }
+
+.report-link { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; border-left: 4px solid var(--blue); }
