@@ -2774,13 +2774,17 @@ function handleLogin() {
 function handleLogout() {
   confirmAction('ออกจากระบบ', 'คุณต้องการออกจากระบบหรือไม่?', 'question').then(function(r) {
     if (r.isConfirmed) {
-      callServer('logout', APP.token);
+      var tk = APP.token;
       APP.token = null;
       APP.user = null;
       APP.isPublic = false;
       localStorage.removeItem('flood_token');
-      loadAsPublic();
-      toast('success', 'ออกจากระบบแล้ว');
+      Swal.fire({ title: 'กำลังออกจากระบบ…', allowOutsideClick: false, didOpen: function() { Swal.showLoading(); }, ...SWAL });
+      // รอให้เซิร์ฟเวอร์ลบ session/cookie ก่อน แล้วกลับหน้า "สถานการณ์"
+      Promise.race([
+        callServer('logout', tk).catch(function() {}),
+        new Promise(function(res) { setTimeout(res, 4000); })
+      ]).then(function() { location.replace('/#report'); });
     }
   });
 }
