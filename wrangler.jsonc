@@ -31,6 +31,6 @@
     "RISK_CM": "30",
     "SEVERE_CM": "60",
     // LINE Login: ใส่ Channel ID ที่นี่ และตั้ง secret LINE_CHANNEL_SECRET (ว่าง = ปิดการใช้งาน)
-    "LINE_CHANNEL_ID": "2010369520"
+    "LINE_CHANNEL_ID": "2013201052"
   }
 }
