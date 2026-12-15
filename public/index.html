@@ -41,7 +41,7 @@
       <span class="lc-dot" aria-hidden="true"></span>
       <time id="lc-date"></time>
       <span class="lc-sep" aria-hidden="true">·</span>
-      <span>เวลา <time id="lc-time" class="lc-time"></time> น.</span>
+      <span><span class="lc-word">เวลา </span><time id="lc-time" class="lc-time"></time> น.</span>
     </div>
     <div id="flood-stats" class="stats flood-stats" aria-live="polite"><p class="muted">กำลังโหลด…</p></div>
     <div id="flood-types" class="type-chips"></div>
@@ -52,12 +52,14 @@
     </div>
     <p class="muted cta-note">🔒 การรายงานต้องเข้าสู่ระบบ (LINE หรือบัญชีเจ้าหน้าที่) · ผู้ที่ไม่เข้าสู่ระบบดูรายงานได้อย่างเดียว</p>
 
-    <h2>แผนที่สถานการณ์</h2>
+    <div class="map-head">
+      <h2>แผนที่สถานการณ์</h2>
+      <button type="button" id="locate" class="btn small">📍 ตำแหน่งของฉัน</button>
+    </div>
     <div class="map-tools">
       <label><input type="checkbox" id="lyr-flood" checked> จุดรายงานน้ำท่วม</label>
       <label><input type="checkbox" id="lyr-water" checked> ระดับน้ำ</label>
-      <label><input type="checkbox" id="lyr-rain"> ฝน 24 ชม.</label>
-      <button type="button" id="locate" class="btn small">📍 ตำแหน่งฉัน</button>
+      <label><input type="checkbox" id="lyr-rain" checked> ฝน 24 ชม.</label>
     </div>
     <div id="map"></div>
     <div class="legend">
@@ -95,6 +97,17 @@
     </div>
 
     <div id="outbox" class="card warn" hidden></div>
+
+    <div class="map-head">
+      <h2>🏠 ศูนย์พักพิงชั่วคราว <small id="shelter-count" class="muted"></small></h2>
+      <button type="button" id="shelter-near" class="btn small">📍 ใกล้ฉัน</button>
+    </div>
+    <div class="shelter-tools">
+      <select id="shelter-district" aria-label="กรองตามอำเภอ"><option value="">ทุกอำเภอ</option></select>
+      <label><input type="checkbox" id="shelter-open-only"> เฉพาะที่เปิดรับ</label>
+    </div>
+    <div id="shelter-map" role="region" aria-label="แผนที่ศูนย์พักพิง"></div>
+    <ul id="shelter-list" class="shelter-list"><li class="muted">กำลังโหลด…</li></ul>
 
     <a class="card report-link" href="#report">
       <b>🌊 รายงานสถานการณ์น้ำท่วม</b>
@@ -196,8 +209,8 @@
 
 <nav class="tabbar">
   <a href="#report" data-page="report"><span>🌊</span>สถานการณ์</a>
-  <a href="#help" data-page="home"><span>🛟</span>ช่วยเหลือ</a>
   <a href="#info" data-page="info"><span>📡</span>เรดาร์</a>
+  <a href="#help" data-page="home"><span>🛟</span>ช่วยเหลือ</a>
   <a href="#hotlines" data-page="hotlines"><span>📞</span>สายด่วน</a>
   <a href="#settings" data-page="settings"><span>⚙️</span>ตั้งค่า</a>
 </nav>

@@ -50,6 +50,7 @@ function showTab(name) {
   if (name === 'sos') { loadSOS(); setTimeout(() => sosMap?.invalidateSize(), 50); }
   if (name === 'alerts') loadAlerts();
   if (name === 'hotlines') loadHotlines();
+  if (name === 'shelters') loadShelters();
   if (name === 'regs') loadRegs();
   if (name === 'schools') loadSchools();
   if (name === 'system') loadOverview();
@@ -306,6 +307,59 @@ async function onHotline(e) {
   } catch (err) { alert(err.message); }
 }
 
+/* ---------- ศูนย์พักพิง ---------- */
+const SH_STATUS = { open: 'เปิดรับ', full: 'เต็ม', standby: 'เตรียมพร้อม', closed: 'ปิด' };
+let shelters = [];
+async function loadShelters() {
+  ({ shelters } = await api('/admin/shelters'));
+  $('#shelter-rows').innerHTML = shelters.map((h) => `<tr class="${h.active ? '' : 'off'}">
+    <td>${esc(h.name)}</td><td>${esc(h.district || '-')}</td><td>${esc(SH_STATUS[h.status] || h.status)}</td>
+    <td>${h.occupancy != null ? esc(h.occupancy) + '/' : ''}${h.capacity != null ? esc(h.capacity) : '-'}</td>
+    <td>${h.lat != null ? '✓' : '<span class="muted">ไม่มี</span>'}</td>
+    <td class="act"><button class="btn small ghost" data-sedit="${esc(h.id)}">แก้ไข</button> <button class="btn small ghost" data-sdel="${esc(h.id)}">ลบ</button></td></tr>`).join('')
+    || '<tr><td colspan="6" class="muted">ยังไม่มีศูนย์พักพิง</td></tr>';
+  $$('[data-sedit]').forEach((b) => (b.onclick = () => {
+    const h = shelters.find((x) => x.id === b.dataset.sedit);
+    const f = $('#shelter-form');
+    for (const k of ['id', 'name', 'subdistrict', 'address', 'capacity', 'occupancy', 'phone', 'facilities', 'note', 'sort_order']) f[k].value = h[k] ?? '';
+    f.status.value = h.status || 'standby';
+    f.district.value = h.district || '';
+    f.latlng.value = h.lat != null ? h.lat + ', ' + h.lng : '';
+    f.active.checked = !!h.active;
+    f.scrollIntoView({ behavior: 'smooth' });
+  }));
+  $$('[data-sdel]').forEach((b) => (b.onclick = async () => {
+    if (!confirm('ลบศูนย์พักพิงนี้?')) return;
+    await api('/admin/shelters/' + encodeURIComponent(b.dataset.sdel), { method: 'DELETE' });
+    loadShelters();
+  }));
+}
+async function onShelter(e) {
+  e.preventDefault();
+  const f = e.target;
+  const [lat, lng] = f.latlng.value.split(/[,\s]+/).filter(Boolean);
+  try {
+    await api('/admin/shelters', { method: 'POST', body: {
+      id: f.id.value || undefined, name: f.name.value, status: f.status.value, district: f.district.value,
+      subdistrict: f.subdistrict.value, address: f.address.value, lat, lng, capacity: f.capacity.value, occupancy: f.occupancy.value,
+      phone: f.phone.value, facilities: f.facilities.value, note: f.note.value, sort_order: f.sort_order.value, active: f.active.checked,
+    } });
+    f.reset();
+    f.id.value = '';
+    loadShelters();
+  } catch (err) { alert(err.message); }
+}
+async function importShelters() {
+  const msg = $('#shelter-import-msg');
+  msg.textContent = 'กำลังนำเข้า…';
+  try {
+    const r = await api('/admin/shelters/import', { method: 'POST', body: { csv: $('#shelter-csv').value } });
+    msg.textContent = `เพิ่ม ${r.added} · ปรับปรุง ${r.updated}` + (r.errors.length ? ` · ข้าม ${r.errors.length}: ${r.errors.join('; ')}` : '') +
+      (r.unknownHeads.length ? ` · ไม่รู้จักคอลัมน์: ${r.unknownHeads.join(', ')}` : '');
+    loadShelters();
+  } catch (err) { msg.textContent = err.message; }
+}
+
 /* ---------- ระบบ ---------- */
 async function loadOverview() {
   try {
@@ -394,6 +448,7 @@ async function main() {
   $('#alert-districts').innerHTML = districts.map((d) => `<button type="button" class="chip" data-v="${esc(d)}">${esc(d)}</button>`).join('');
   $$('#alert-districts .chip').forEach((b) => (b.onclick = () => b.classList.toggle('on')));
   $('#hotline-district-sel').innerHTML += districts.map((d) => `<option>${esc(d)}</option>`).join('');
+  $('#shelter-district-sel').innerHTML += districts.map((d) => `<option>${esc(d)}</option>`).join('');
 
   $('#login-form').onsubmit = onLogin;
   initSchools();
@@ -411,6 +466,8 @@ async function main() {
   $('#staff-push-on').onclick = staffPushOn;
   $('#push-test').onclick = async () => { try { await api('/admin/push/test', { method: 'POST', body: {} }); alert('ส่งแล้ว ตรวจดูการแจ้งเตือนบนเครื่องนี้'); } catch (e) { alert(e.message); } };
   $('#about-form').onsubmit = saveAbout;
+  $('#shelter-form').onsubmit = onShelter;
+  $('#shelter-import').onclick = importShelters;
   $('#auto-alerts').onchange = async (e) => { await api('/admin/settings/auto_alerts', { method: 'PUT', body: { value: e.target.checked ? 'on' : 'off' } }); };
   $('#refresh-now').onclick = async () => { const r = await api('/admin/refresh', { method: 'POST', body: {} }); alert(JSON.stringify(r)); loadOverview(); };
   $('#pw-form').onsubmit = async (e) => {

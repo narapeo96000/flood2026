@@ -191,6 +191,52 @@ adminRoutes.post('/registrations/:id', ADMIN_ONLY, async (c) => {
   return c.json({ ok: true, notified });
 });
 
+/* ศูนย์พักพิง */
+adminRoutes.get('/shelters', async (c) => {
+  const { results } = await c.env.DB.prepare('SELECT * FROM shelters ORDER BY sort_order, district, name').all();
+  return c.json({ shelters: results });
+});
+
+adminRoutes.post('/shelters', ADMIN_ONLY, async (c) => {
+  const { cleanShelter, upsertShelterStmt } = await import('../lib/shelters');
+  const b = await c.req.json<any>().catch(() => ({}));
+  const s = cleanShelter(b);
+  if (typeof s === 'string') return c.json({ error: 'invalid', message: s }, 400);
+  await upsertShelterStmt(c.env.DB, s).run();
+  await audit(c.env.DB, c.get('session').uid, 'shelter_save', s.id, { name: s.name, status: s.status });
+  return c.json({ ok: true, id: s.id });
+});
+
+/** นำเข้า CSV: จับคู่กับรายการเดิมด้วย ชื่อ+อำเภอ (มีอยู่แล้ว = ปรับปรุง) */
+adminRoutes.post('/shelters/import', ADMIN_ONLY, async (c) => {
+  const { cleanShelter, upsertShelterStmt, parseShelterCsv } = await import('../lib/shelters');
+  const b = await c.req.json<any>().catch(() => ({}));
+  const { rows, unknownHeads } = parseShelterCsv(str(b.csv, 400000));
+  if (!rows.length) return c.json({ error: 'invalid', message: 'ไม่พบข้อมูล (บรรทัดแรกต้องเป็นหัวตาราง เช่น ชื่อ,อำเภอ,ตำบล,ที่อยู่,lat,lng,รองรับ,เบอร์โทร,สถานะ)' }, 400);
+  const { results: cur } = await c.env.DB.prepare('SELECT id, name, district FROM shelters').all<{ id: string; name: string; district: string | null }>();
+  const byKey = new Map(cur.map((x) => [x.name.trim() + '|' + (x.district || '').trim(), x.id]));
+  const stmts = [], errors: string[] = [];
+  let added = 0, updated = 0;
+  for (const r of rows) {
+    const s = cleanShelter(r);
+    if (typeof s === 'string') { errors.push(s); continue; }
+    const k = s.name + '|' + (s.district || '');
+    const old = byKey.get(k);
+    if (old) { s.id = old; updated++; } else { byKey.set(k, s.id); added++; }
+    stmts.push(upsertShelterStmt(c.env.DB, s));
+  }
+  for (let i = 0; i < stmts.length; i += 50) await c.env.DB.batch(stmts.slice(i, i + 50));
+  await audit(c.env.DB, c.get('session').uid, 'shelter_import', String(stmts.length), { added, updated, errors: errors.length });
+  return c.json({ ok: true, added, updated, errors: errors.slice(0, 20), unknownHeads });
+});
+
+adminRoutes.delete('/shelters/:id', ADMIN_ONLY, async (c) => {
+  const id = c.req.param('id');
+  await c.env.DB.prepare('DELETE FROM shelters WHERE id = ?').bind(id).run();
+  await audit(c.env.DB, c.get('session').uid, 'shelter_delete', id);
+  return c.json({ ok: true });
+});
+
 adminRoutes.get('/hotlines', async (c) => {
   const { results } = await c.env.DB.prepare('SELECT * FROM hotlines ORDER BY sort_order, name').all();
   return c.json({ hotlines: results });

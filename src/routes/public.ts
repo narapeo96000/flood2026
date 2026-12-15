@@ -102,6 +102,16 @@ pub.get('/flood-summary', async (c) => {
   return res;
 });
 
+/** ศูนย์พักพิง (หน้า "ช่วยเหลือ") — เฉพาะที่เปิดแสดงผล */
+pub.get('/shelters', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, name, district, subdistrict, address, lat, lng, capacity, occupancy, phone, facilities, status, note, updated_at
+     FROM shelters WHERE active = 1
+     ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'full' THEN 1 WHEN 'standby' THEN 2 ELSE 3 END, sort_order, district, name`
+  ).all();
+  return c.json({ shelters: results }, 200, { 'Cache-Control': 'public, max-age=60' });
+});
+
 /** ภาพเรดาร์ล่าสุดจาก R2 */
 pub.get('/radar/nrt.jpg', async (c) => {
   const obj = await c.env.IMAGES.get('radar/nrt240_latest.jpg');

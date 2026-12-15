@@ -42,6 +42,7 @@
       <button type="button" data-tab="sos" class="on">SOS <span id="sos-count" class="badge" hidden></span></button>
       <button type="button" data-tab="alerts">ประกาศเตือนภัย</button>
       <button type="button" data-tab="hotlines" data-role="admin">สายด่วน</button>
+      <button type="button" data-tab="shelters" data-role="admin">ศูนย์พักพิง</button>
       <button type="button" data-tab="schools" data-role="admin">สถานศึกษา</button>
       <button type="button" data-tab="regs" data-role="admin">คำขอลงทะเบียน <span id="reg-count" class="badge" hidden></span></button>
       <button type="button" data-tab="system">ระบบ</button>
@@ -90,6 +91,41 @@
     </section>
 
     <!-- สายด่วน -->
+    <section id="tab-shelters" class="tab" hidden>
+      <form id="shelter-form" class="card">
+        <h2>เพิ่ม/แก้ไขศูนย์พักพิง</h2>
+        <input type="hidden" name="id">
+        <div class="grid2">
+          <label>ชื่อศูนย์พักพิง <input name="name" required maxlength="160"></label>
+          <label>สถานะ <select name="status">
+            <option value="open">เปิดรับผู้อพยพ</option><option value="full">เต็ม</option>
+            <option value="standby" selected>เตรียมพร้อม</option><option value="closed">ปิด</option></select></label>
+          <label>อำเภอ <select name="district" id="shelter-district-sel"><option value="">-</option></select></label>
+          <label>ตำบล <input name="subdistrict" maxlength="80"></label>
+          <label>ที่อยู่/จุดสังเกต <input name="address" maxlength="300"></label>
+          <label>พิกัด (lat, lng) <input name="latlng" maxlength="60" placeholder="6.4255, 101.8253"></label>
+          <label>รองรับได้ (คน) <input name="capacity" type="number" min="0"></label>
+          <label>ผู้พักพิงขณะนี้ (คน) <input name="occupancy" type="number" min="0"></label>
+          <label>เบอร์โทรของศูนย์/หน่วยงาน <input name="phone" maxlength="40"></label>
+          <label>สิ่งอำนวยความสะดวก <input name="facilities" maxlength="300" placeholder="อาหาร, น้ำดื่ม, ห้องน้ำ, หน่วยแพทย์"></label>
+          <label>หมายเหตุ <input name="note" maxlength="500"></label>
+          <label>ลำดับ <input name="sort_order" type="number" value="50"></label>
+          <label class="row"><input type="checkbox" name="active" checked> แสดงผล</label>
+        </div>
+        <p class="muted">เบอร์โทรให้ใช้เบอร์ของศูนย์หรือหน่วยงาน ไม่ใช้เบอร์ส่วนตัว · พิกัดคัดลอกจาก Google Maps ได้ (คลิกขวาที่จุด)</p>
+        <div class="row gap"><button class="btn" type="submit">บันทึก</button><button class="btn ghost" type="reset">ล้าง</button></div>
+      </form>
+      <details class="card">
+        <summary><b>นำเข้าหลายรายการจาก CSV</b></summary>
+        <p class="muted">วางข้อมูลจาก Excel/Google Sheets ได้ บรรทัดแรกเป็นหัวตาราง เช่น
+          <code>ชื่อ,อำเภอ,ตำบล,ที่อยู่,lat,lng,รองรับ,เบอร์โทร,สิ่งอำนวยความสะดวก,สถานะ</code>
+          (สถานะ: เปิด / เต็ม / เตรียมพร้อม / ปิด) · ชื่อ+อำเภอซ้ำกับที่มีอยู่ = ปรับปรุงรายการเดิม</p>
+        <textarea id="shelter-csv" rows="6" style="width:100%"></textarea>
+        <div class="row gap"><button type="button" id="shelter-import" class="btn">นำเข้า</button><span id="shelter-import-msg" class="muted"></span></div>
+      </details>
+      <table class="tbl"><thead><tr><th>ชื่อ</th><th>อำเภอ</th><th>สถานะ</th><th>รองรับ</th><th>พิกัด</th><th></th></tr></thead><tbody id="shelter-rows"></tbody></table>
+    </section>
+
     <section id="tab-hotlines" class="tab" hidden>
       <form id="hotline-form" class="card">
         <h2>เพิ่ม/แก้ไขสายด่วน</h2>

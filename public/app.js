@@ -200,7 +200,7 @@ function initMap() {
   }).addTo(map);
   floodLayer = L.layerGroup().addTo(map);
   waterLayer = L.layerGroup().addTo(map);
-  rainLayer = L.layerGroup();   // ฝนปิดไว้ก่อน (เปิดได้จากช่องเลือก)
+  rainLayer = L.layerGroup().addTo(map);
   $('#lyr-flood').onchange = (e) => (e.target.checked ? floodLayer.addTo(map) : floodLayer.remove());
   $('#lyr-water').onchange = (e) => (e.target.checked ? waterLayer.addTo(map) : waterLayer.remove());
   $('#lyr-rain').onchange = (e) => (e.target.checked ? rainLayer.addTo(map) : rainLayer.remove());
@@ -216,6 +216,127 @@ function initMap() {
   };
   drawLayers();
   setTimeout(() => map.invalidateSize(), 50);
+}
+
+/* ---------------- ศูนย์พักพิง (เมนู ช่วยเหลือ) ---------------- */
+const SH = { map: null, layer: null, markers: {}, me: null, loadedAt: 0 };
+const SH_STATUS = { open: ['เปิดรับ', '#2e7d32'], full: ['เต็ม', '#c62828'], standby: ['เตรียมพร้อม', '#f9a825'], closed: ['ปิด', '#78909c'] };
+
+function distKm(a, b) {
+  const R = 6371, r = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * r, dLng = (b[1] - a[1]) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+function initShelterMap() {
+  if (SH.map) { setTimeout(() => SH.map.invalidateSize(), 50); return; }
+  const c = state.config?.mapCenter ?? { lat: 6.4255, lng: 101.8253 };
+  SH.map = L.map('shelter-map', { zoomControl: true }).setView([c.lat - 0.15, c.lng - 0.1], 9);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(SH.map);
+  SH.layer = L.layerGroup().addTo(SH.map);
+  setTimeout(() => SH.map.invalidateSize(), 50);
+}
+
+async function loadShelters(force) {
+  initShelterMap();
+  if (!state.shelters) state.shelters = store.get('shelters');
+  if (state.shelters) renderShelters();
+  if (!force && Date.now() - SH.loadedAt < 60000) return;
+  try {
+    state.shelters = (await getJSON('/api/shelters')).shelters || [];
+    store.set('shelters', state.shelters);
+    SH.loadedAt = Date.now();
+    const sel = $('#shelter-district'), cur = sel.value;
+    const ds = [...new Set(state.shelters.map((x) => x.district).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+    sel.innerHTML = '<option value="">ทุกอำเภอ</option>' + ds.map((d) => `<option>${esc(d)}</option>`).join('');
+    sel.value = ds.includes(cur) ? cur : '';
+    renderShelters();
+  } catch {
+    if (!state.shelters) $('#shelter-list').innerHTML = '<li class="muted">โหลดรายชื่อศูนย์พักพิงไม่ได้ กรุณาตรวจสอบการเชื่อมต่อ</li>';
+  }
+}
+
+function renderShelters() {
+  const all = state.shelters || [];
+  const d = $('#shelter-district').value, openOnly = $('#shelter-open-only').checked;
+  let list = all.filter((x) => (!d || x.district === d) && (!openOnly || x.status === 'open'));
+  if (SH.me) {
+    list = list.map((x) => ({ ...x, km: x.lat != null ? distKm(SH.me, [x.lat, x.lng]) : null }))
+      .sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9));
+  }
+  const nOpen = all.filter((x) => x.status === 'open').length;
+  $('#shelter-count').textContent = all.length ? `(${all.length} แห่ง · เปิดรับ ${nOpen})` : '';
+  $('#shelter-list').innerHTML = list.length ? list.map((x) => {
+    const st = SH_STATUS[x.status] || SH_STATUS.standby;
+    const cap = x.capacity != null ? (x.occupancy != null ? `${fmt(x.occupancy)}/${fmt(x.capacity)} คน` : `รองรับ ${fmt(x.capacity)} คน`) : '';
+    const nav = x.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}` : '';
+    const tels = String(x.phone || '').split(/[,\s]+/).filter((p) => /^[0-9+\-]{3,}$/.test(p));
+    return `<li><details data-id="${esc(x.id)}">
+      <summary>
+        <span class="sh-main"><b>${esc(x.name)}</b>
+          <small class="muted">${x.district ? 'อ.' + esc(x.district) : ''}${x.subdistrict ? ' ต.' + esc(x.subdistrict) : ''}${cap ? ' · ' + cap : ''}${x.km != null ? ' · ' + x.km.toFixed(1) + ' กม.' : ''}</small></span>
+        <span class="sh-st" style="background:${st[1]}">${st[0]}</span>
+      </summary>
+      <div class="sh-body">
+        ${x.address ? `<p>📍 ${esc(x.address)}</p>` : ''}
+        ${x.facilities ? `<p>🧺 ${esc(x.facilities)}</p>` : ''}
+        ${x.note ? `<p>ℹ️ ${esc(x.note)}</p>` : ''}
+        <p class="muted"><small>ปรับปรุงข้อมูล ${esc(thTime(x.updated_at))}</small></p>
+        <div class="sh-actions">
+          ${tels.map((p) => `<a class="btn small" href="tel:${esc(p)}">📞 ${esc(p)}</a>`).join('')}
+          ${x.lat != null ? `<button type="button" class="btn small ghost" data-shmap="${esc(x.id)}">🗺️ ดูบนแผนที่</button>
+            <a class="btn small ghost" href="${nav}" target="_blank" rel="noopener">🧭 นำทาง</a>` : '<span class="muted"><small>ยังไม่มีพิกัด</small></span>'}
+        </div>
+      </div></details></li>`;
+  }).join('') : `<li class="muted">${all.length ? 'ไม่พบศูนย์พักพิงตามเงื่อนไข' : 'ยังไม่มีข้อมูลศูนย์พักพิง (เจ้าหน้าที่กำลังรวบรวม) · ติดต่อสายด่วน ปภ. 1784'}</li>`;
+  $$('[data-shmap]').forEach((b) => (b.onclick = () => focusShelter(b.dataset.shmap)));
+  drawShelterMarkers(list);
+}
+
+function drawShelterMarkers(list) {
+  if (!SH.map) return;
+  SH.layer.clearLayers();
+  SH.markers = {};
+  const pts = [];
+  for (const x of list) {
+    if (x.lat == null) continue;
+    const st = SH_STATUS[x.status] || SH_STATUS.standby;
+    const m = L.marker([x.lat, x.lng], { icon: L.divIcon({ className: 'sh-pin', html: `<span style="background:${st[1]}">🏠</span>`, iconSize: [30, 30], iconAnchor: [15, 28] }), title: x.name })
+      .bindPopup(`<b>${esc(x.name)}</b><br>${x.district ? 'อ.' + esc(x.district) + '<br>' : ''}สถานะ: <b style="color:${st[1]}">${st[0]}</b>` +
+        (x.capacity != null ? `<br>รองรับ ${fmt(x.capacity)} คน` : '') +
+        `<br><a href="https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}" target="_blank" rel="noopener">🧭 นำทาง</a>`)
+      .addTo(SH.layer);
+    m.on('click', () => { const el = document.querySelector(`#shelter-list details[data-id="${CSS.escape(x.id)}"]`); if (el) el.open = true; });
+    SH.markers[x.id] = m;
+    pts.push([x.lat, x.lng]);
+  }
+  if (SH.me) pts.push(SH.me);
+  if (pts.length) SH.map.fitBounds(pts, { padding: [24, 24], maxZoom: 13 });
+}
+
+function focusShelter(id) {
+  const m = SH.markers[id];
+  if (!m || !SH.map) return;
+  $('#shelter-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  SH.map.setView(m.getLatLng(), 14);
+  m.openPopup();
+}
+
+function shelterNearMe() {
+  if (!navigator.geolocation) { alert('อุปกรณ์นี้ไม่รองรับการระบุตำแหน่ง'); return; }
+  const b = $('#shelter-near');
+  b.disabled = true; b.textContent = '📍 กำลังหา…';
+  navigator.geolocation.getCurrentPosition(
+    (p) => {
+      SH.me = [p.coords.latitude, p.coords.longitude];
+      L.circleMarker(SH.me, { radius: 8, color: '#fff', weight: 3, fillColor: '#1565c0', fillOpacity: 1 }).addTo(SH.layer).bindPopup('ตำแหน่งของฉัน');
+      b.disabled = false; b.textContent = '📍 เรียงตามระยะทาง';
+      renderShelters();
+    },
+    () => { b.disabled = false; b.textContent = '📍 ใกล้ฉัน'; alert('ไม่สามารถระบุตำแหน่งได้ กรุณาอนุญาตการเข้าถึงตำแหน่ง'); },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+  );
 }
 
 /* ---------------- สถานการณ์น้ำท่วมของหน่วยงาน (เมนู 1) ---------------- */
@@ -554,6 +675,7 @@ function route() {
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   if (valid === 'report') { initMap(); loadFloodSummary(); }
+  if (valid === 'home') loadShelters();
   if (valid === 'info') refreshRadar();
   if (valid === 'settings') renderPush();
   scrollTo(0, 0);
@@ -641,6 +763,9 @@ async function main() {
     d.hidden = !open;
     $('#ticker-toggle').setAttribute('aria-expanded', String(open));
   };
+  $('#shelter-district').onchange = renderShelters;
+  $('#shelter-open-only').onchange = renderShelters;
+  $('#shelter-near').onclick = shelterNearMe;
   addEventListener('hashchange', route);
   addEventListener('online', netStatus);
   addEventListener('offline', netStatus);
