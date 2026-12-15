@@ -316,7 +316,7 @@ export async function markAllNotificationsRead(ctx: Ctx, token: unknown) {
 
 const EXPORT_ROLES = ['admin', 'affiliation', 'province', 'district', 'school', 'reporter'];
 const MAX_EXPORT_ROWS = 20000;
-const STATUS_TH: Record<string, string> = { approved: 'อนุมัติ', rejected: 'ไม่อนุมัติ', pending: 'รอดำเนินการ' };
+const STATUS_TH: Record<string, string> = { approved: 'รับเรื่องแล้ว', rejected: 'ไม่รับรายงาน', pending: 'รอดำเนินการ' };
 const EXPORT_HEADERS = [
   'ลำดับ', 'ประเภท', 'รหัสหน่วยงาน', 'ชื่อหน่วยงาน', 'จังหวัด', 'อำเภอ', 'ตำบล', 'หมู่ที่', 'หมู่บ้าน', 'วันที่รายงาน',
   'วันเริ่มน้ำท่วม', 'วันสิ้นสุด', 'ระยะเวลาน้ำท่วม (วัน)', 'สถานการณ์น้ำ', 'สถานะการเรียนการสอน / ศาสนกิจ',

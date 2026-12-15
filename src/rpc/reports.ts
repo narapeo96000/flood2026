@@ -224,7 +224,7 @@ export async function updateReport(ctx: Ctx, token: unknown, reportId: unknown, 
   return { success: true, resubmitted };
 }
 
-/* ---------------- ลบ / อนุมัติ ---------------- */
+/* ---------------- ลบ / รับเรื่อง-ไม่รับ ---------------- */
 
 export async function deleteReports(ctx: Ctx, token: unknown, ids: unknown) {
   await requireRole(ctx, token, ['admin']);
@@ -266,7 +266,7 @@ export async function approveReport(ctx: Ctx, token: unknown, reportId: unknown,
     .run();
   const rid = norm(r.reporter_id);
   if (rid && !rid.startsWith('public:') && st !== 'pending') {
-    await addNotification(ctx.db, 'status_change', 'รายงานจาก ' + (norm(r.school_name) || '-') + ' ' + (st === 'approved' ? 'อนุมัติแล้ว' : 'ไม่อนุมัติ'), 'reporter', '', r.id, rid);
+    await addNotification(ctx.db, 'status_change', 'รายงานจาก ' + (norm(r.school_name) || '-') + ' ' + (st === 'approved' ? 'รับเรื่องแล้ว' : 'ไม่รับรายงาน'), 'reporter', '', r.id, rid);
   }
   return { success: true };
 }

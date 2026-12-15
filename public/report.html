@@ -1820,8 +1820,8 @@
                   <select id="filter-status" class="form-control" onchange="loadReports()">
                     <option value="">-- ทั้งหมด --</option>
                     <option value="pending">รอดำเนินการ</option>
-                    <option value="approved">อนุมัติแล้ว</option>
-                    <option value="rejected">ไม่อนุมัติ</option>
+                    <option value="approved">รับเรื่องแล้ว</option>
+                    <option value="rejected">ไม่รับรายงาน</option>
                   </select>
                 </div>
                 <div class="form-group"><label>ประเภท</label>
@@ -2055,7 +2055,7 @@
                   <small class="text-muted">รองรับ JPG, PNG ไม่เกิน 5MB ต่อรูป</small>
                   <input type="file" id="rf-file-input" accept="image/*" multiple onchange="handleImageSelect(this)">
                 </div>
-                <div class="img-consent"><i class="fas fa-shield-halved"></i><div><b>การเผยแพร่รูปภาพ</b> รูปที่แนบจะแสดงต่อสาธารณะเมื่อรายงานได้รับอนุมัติ และผู้ที่มีลิงก์เปิดดูได้ กรุณาหลีกเลี่ยงภาพที่เห็นใบหน้าบุคคล (โดยเฉพาะเด็ก) บัตรประชาชน หรือทะเบียนรถ การแนบรูปถือว่ายินยอมให้เผยแพร่</div></div>
+                <div class="img-consent"><i class="fas fa-shield-halved"></i><div><b>การเผยแพร่รูปภาพ</b> รูปที่แนบจะแสดงต่อสาธารณะเมื่อรายงานได้รับเรื่องแล้ว และผู้ที่มีลิงก์เปิดดูได้ กรุณาหลีกเลี่ยงภาพที่เห็นใบหน้าบุคคล (โดยเฉพาะเด็ก) บัตรประชาชน หรือทะเบียนรถ การแนบรูปถือว่ายินยอมให้เผยแพร่</div></div>
                 <div class="img-gallery mt-16" id="rf-images-preview"></div>
               </div>
             </div>
@@ -2101,8 +2101,8 @@
                   <select id="exp-status" class="form-control" onchange="loadExportPreview()">
                     <option value="">-- ทั้งหมด --</option>
                     <option value="pending">รอดำเนินการ</option>
-                    <option value="approved">อนุมัติแล้ว</option>
-                    <option value="rejected">ไม่อนุมัติ</option>
+                    <option value="approved">รับเรื่องแล้ว</option>
+                    <option value="rejected">ไม่รับรายงาน</option>
                   </select>
                 </div>
                 <div class="form-group"><label>ประเภทหน่วยงาน</label>
@@ -2475,8 +2475,8 @@ function formatDate(d) {
 function statusBadge(status) {
   var map = {
     pending: '<span class="badge-status badge-pending"><i class="fas fa-clock"></i> รอดำเนินการ</span>',
-    approved: '<span class="badge-status badge-approved"><i class="fas fa-check"></i> อนุมัติแล้ว</span>',
-    rejected: '<span class="badge-status badge-rejected"><i class="fas fa-times"></i> ไม่อนุมัติ</span>'
+    approved: '<span class="badge-status badge-approved"><i class="fas fa-check"></i> รับเรื่องแล้ว</span>',
+    rejected: '<span class="badge-status badge-rejected"><i class="fas fa-times"></i> ไม่รับรายงาน</span>'
   };
   return map[status] || escapeHtml(status);
 }
@@ -2515,7 +2515,7 @@ function todayLocal() {
 
 var ERROR_TEXT = {
   ACCESS_DENIED: 'คุณไม่มีสิทธิ์ทำรายการนี้',
-  REPORT_LOCKED: 'รายงานนี้อนุมัติแล้ว ไม่สามารถแก้ไขได้',
+  REPORT_LOCKED: 'รายงานนี้รับเรื่องแล้ว ไม่สามารถแก้ไขได้',
   NOT_FOUND: 'ไม่พบข้อมูล',
   INVALID_REPORT: 'ข้อมูลรายงานไม่ถูกต้อง'
 };
@@ -3114,7 +3114,7 @@ function renderStats(s) {
   set('stat-students-sub', total ? 'เฉลี่ย ' + formatNumber(Math.round(num(s.totalStudents) / total)) + ' คน / แห่ง' : '-');
   bar('stat-total-bar', total ? 100 : 0);
   bar('stat-severe-bar', pct(s.severeCount));
-  // จำนวนรายงานแยกตามประเภทหน่วยงาน (แทนกล่อง รอดำเนินการ / อนุมัติแล้ว)
+  // จำนวนรายงานแยกตามประเภทหน่วยงาน (แทนกล่อง รอดำเนินการ / รับเรื่องแล้ว)
   var bp = s.byPlaceType || {};
   [['school', 'โรงเรียน'], ['temple', 'วัด'], ['mosque', 'มัสยิด'], ['cdc', 'ศพด.'], ['pondok', 'ปอเนาะ'], ['tadika', 'ตาดีกา']].forEach(function(k) {
     var n = num(bp[k[1]]);
@@ -3338,7 +3338,7 @@ function renderCharts(d) {
     var bs = d.byStatus || {};
     dashChartStatus = new Chart(stCtx, {
       type: 'doughnut',
-      data: { labels: ['รอดำเนินการ', 'อนุมัติ', 'ไม่อนุมัติ'],
+      data: { labels: ['รอดำเนินการ', 'รับเรื่องแล้ว', 'ไม่รับรายงาน'],
         datasets: [{ data: [bs.pending || 0, bs.approved || 0, bs.rejected || 0], backgroundColor: ['#fbbf24', '#34d399', '#fb7185'],
           borderColor: '#161b48', borderWidth: 3 }] },
       options: { responsive: true, maintainAspectRatio: false, cutout: '62%',
@@ -3474,7 +3474,7 @@ function renderRecent(list) {
 
   var act = $('#dash-activity');
   if (act) {
-    var kind = { pending: ['new', 'fa-plus', 'รายงานใหม่'], approved: ['ok', 'fa-check', 'อนุมัติรายงาน'], rejected: ['no', 'fa-xmark', 'ไม่อนุมัติรายงาน'] };
+    var kind = { pending: ['new', 'fa-plus', 'รายงานใหม่'], approved: ['ok', 'fa-check', 'รับเรื่องรายงาน'], rejected: ['no', 'fa-xmark', 'ไม่รับรายงาน'] };
     act.innerHTML = rows.length ? rows.slice(0, 5).map(function(r) {
       var k = kind[r.status] || kind.pending;
       return '<li onclick="viewReport(' + jsArg(r.id) + ')" tabindex="0" onkeydown="if(event.key===\'Enter\')viewReport(' + jsArg(r.id) + ')">' +
@@ -4791,7 +4791,7 @@ function handleExportPrint() {
       '<p>วันที่ส่งออก: ' + escapeHtml(d.exportDate) + ' | ผู้ส่งออก: ' + escapeHtml(d.exportBy) + ' | จำนวน ' + d.reports.length + ' รายการ</p>' +
       '<table><thead><tr><th>ลำดับ</th><th>รหัสหน่วยงาน</th><th>หน่วยงาน</th><th>จังหวัด</th><th>อำเภอ</th><th>วันที่</th><th>ช่วงน้ำท่วม</th><th>ระยะเวลา</th><th>การเรียนการสอน / ศาสนกิจ</th><th>ระดับน้ำ(ซม.)</th><th>ผู้ได้รับผลกระทบ</th><th>สาเหตุ</th><th class="text-right">ความเสียหาย(บาท)</th><th>สถานะ</th></tr></thead><tbody>' +
       d.reports.map(function(r) {
-        var sta = r.status === 'approved' ? 'อนุมัติ' : r.status === 'rejected' ? 'ไม่อนุมัติ' : 'รอ';
+        var sta = r.status === 'approved' ? 'รับเรื่อง' : r.status === 'rejected' ? 'ไม่รับ' : 'รอ';
         return '<tr><td>' + num(r.no) + '</td><td>' + escapeHtml(r.school_code || '-') + '</td><td>' + escapeHtml(r.school_name) + ' <small>(' + escapeHtml(placeTypeOf(r)) + ')</small></td><td>' + escapeHtml(r.province) + '</td><td>' + escapeHtml(r.district) + '</td><td>' + escapeHtml(r.report_date) + '</td><td>' + escapeHtml(r.flood_start || '-') + ' – ' + escapeHtml(r.flood_end || 'ยังไม่สิ้นสุด') + '</td><td>' + escapeHtml(r.flood_duration_text || '-') + '</td><td style="font-weight:600;color:' + ({ 'เรียนปกติ': '#047857', 'หยุดทำการสอน': '#b91c1c', 'เรียนออนไลน์': '#1d4ed8' }[r.teaching_status] || '#475569') + ';">' + escapeHtml(r.teaching_status || '-') + '</td><td>' + num(r.water_level_cm) + '</td><td>' + formatNumber(r.affected_students) + '</td><td>' + escapeHtml(r.flood_cause) + '</td><td class="text-right">' + formatCurrency(r.damage_total) + '</td><td>' + sta + '</td></tr>';
       }).join('') +
       '<tr><td colspan="12" class="text-right"><b>รวมทั้งหมด</b></td><td class="text-right"><b>' + formatCurrency(d.grandTotal) + '</b></td><td></td></tr>' +
