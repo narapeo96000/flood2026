@@ -1224,14 +1224,14 @@
     .rpt-table td.c-unit::before, .rpt-table td.actions::before { display: none; }
     .rpt-table td.actions { text-align: right; }
   }
-  .unit-status { margin: 6px 0 4px; font-size: 13px; display: none; }
+  .unit-status { margin: 0 0 12px; font-size: 13.5px; display: none; width: 100%; }
   .unit-status.show { display: block; }
-  .unit-status .us { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid; line-height: 1.5; flex-wrap: wrap; }
-  .unit-status .us i { margin-top: 3px; }
+  .unit-status .us { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid; line-height: 1.5; flex-wrap: wrap; }
+  .unit-status .us > span { flex: 1 1 auto; min-width: 0; }
   .unit-status .us.ok { color: #16a34a; background: rgba(22,163,74,.12); border-color: rgba(22,163,74,.45); }
   .unit-status .us.warn { color: #f59e0b; background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.45); }
   .unit-status .us.bad { color: #ef4444; background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.45); }
-  .unit-status .us .us-btn { margin-left: auto; font-size: 12.5px; padding: 3px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+  .unit-status .us .us-btn { margin-left: auto; flex: none; font-size: 12.5px; padding: 3px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
   #rf-picker { height: 320px; border-radius: 12px; border: 1px solid var(--border-light); overflow: hidden; margin-bottom: 6px; position: relative; z-index: 0; }
   @media (max-width: 768px) { #rf-picker { height: 280px; } }
   /* หมุดรูปคนสีแดง = ตำแหน่งปัจจุบัน (เหมือนหน้าแรก) */
@@ -1955,7 +1955,6 @@
                   <div class="form-group">
                     <label for="rf-school-code" id="rf-school-code-label">รหัสสถานศึกษา</label>
                     <input type="text" id="rf-school-code" class="form-control" maxlength="20" autocomplete="off" placeholder="เช่น 1050130001">
-                    <div id="rf-unit-status" class="unit-status" aria-live="polite"></div>
                     <div class="form-hint" id="rf-school-code-hint">พิมพ์รหัสหรือเลือกจากรายการ ระบบจะเติมชื่อ จังหวัด อำเภอ และพิกัดให้</div>
                   </div>
                   <div class="form-group">
@@ -1971,6 +1970,7 @@
                     <button type="button" class="btn btn-secondary" onclick="useMyLocation()"><i class="fas fa-location-crosshairs"></i> ตำแหน่งปัจจุบัน</button>
                   </div>
                 </div>
+                <div id="rf-unit-status" class="unit-status" aria-live="polite"></div>
                 <div class="form-hint" id="rf-coord-hint" style="margin:-12px 0 16px;">วางพิกัดจาก Google Maps ทั้งชุด (เช่น <code>13.7563, 100.5018</code>) ลงช่องละติจูดได้เลย ระบบจะแยกให้ <span id="rf-map-link"></span></div>
                 <div class="rf-picker-wrap">
                   <div id="rf-picker" role="application" aria-label="แผนที่กำหนดพิกัดหน่วยงาน"></div>
