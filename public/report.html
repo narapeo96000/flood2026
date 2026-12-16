@@ -1195,7 +1195,20 @@
   .mf-count { margin-top: auto; text-align: center; font-size: 13px; color: var(--text-secondary); }
   .mf-count b { color: #fff; font-size: 16px; }
   /* แผนที่โทนมืด (กลับสีภาพแผนที่ OpenStreetMap) — หมุดไม่ถูกกลับสี */
-  .leaflet-tile-pane { filter: invert(1) hue-rotate(195deg) brightness(.92) contrast(.9) saturate(.7); }
+  .leaflet-layer.tile-street { filter: invert(1) hue-rotate(195deg) brightness(.92) contrast(.9) saturate(.7); }
+  /* หมุดรูปคนสีแดง = ตำแหน่งปัจจุบัน (เหมือนหน้าแรก) */
+  .me-pin { position: relative; }
+  .me-pin .me-body { position: absolute; left: 4px; top: 0; width: 32px; height: 32px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+    background: #d32f2f; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 2; }
+  .me-pin .me-body svg { transform: rotate(45deg); }
+  .me-pin .me-pulse { position: absolute; left: 6px; top: 36px; width: 28px; height: 12px; border-radius: 50%;
+    background: rgba(211,47,47,.55); border: 2px solid rgba(211,47,47,.9); z-index: 1; animation: me-pulse 1.6s ease-out infinite; }
+  .me-pin .me-pulse::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid rgba(211,47,47,.7); animation: me-pulse 1.6s ease-out .8s infinite; }
+  @keyframes me-pulse { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(3); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .me-pin .me-pulse, .me-pin .me-pulse::after { animation: none; } }
+  .me-locate a { font-size: 17px; line-height: 30px; text-decoration: none; background: #fff; }
+  .leaflet-control-layers { background: #fff; color: #1e293b; font-size: 14px; }
+  .leaflet-control-layers label { color: #1e293b; }
   .leaflet-container { background: #10153d; }
   .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #fff; color: #1e293b; }
 
@@ -3200,6 +3213,40 @@ var SEVERITY_LABEL = { severe: 'ท่วมหนัก', risk: 'เสี่�
 
 function severityOf(cm) { cm = num(cm); return cm >= 60 ? 'severe' : (cm >= 30 ? 'risk' : 'normal'); }
 
+/* ตำแหน่งปัจจุบัน: หมุดรูปคนสีแดง อยู่บนสุด ปักอัตโนมัติเมื่อสร้างแผนที่ ปุ่ม 📍 ซูมไปที่ตำแหน่ง */
+var dashMe = null, dashMeCircle = null;
+function initDashLocate() {
+  dashMap.createPane('me').style.zIndex = 690;
+  var Ctl = L.Control.extend({ options: { position: 'topleft' }, onAdd: function() {
+    var d = L.DomUtil.create('div', 'leaflet-bar me-locate');
+    d.innerHTML = '<a href="#" role="button" title="ตำแหน่งของฉัน" aria-label="ตำแหน่งของฉัน">📍</a>';
+    L.DomEvent.disableClickPropagation(d);
+    d.firstChild.onclick = function(e) { e.preventDefault(); dashLocate(true); };
+    return d;
+  } });
+  new Ctl().addTo(dashMap);
+  dashLocate(false);
+}
+function dashLocate(byUser) {
+  if (!navigator.geolocation) { if (byUser) toast('warning', 'อุปกรณ์นี้ไม่รองรับการระบุตำแหน่ง'); return; }
+  navigator.geolocation.getCurrentPosition(function(p) {
+    var ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
+    var pop = '<b>📍 ตำแหน่งปัจจุบันของคุณ</b>' + (acc ? '<br><small>ความแม่นยำประมาณ ±' + Math.round(acc).toLocaleString('th-TH') + ' ม.</small>' : '');
+    if (dashMe) dashMe.setLatLng(ll).setPopupContent(pop);
+    else {
+      var svg = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="6" r="3.4" fill="#fff"/><path d="M7.2 21v-6.2H5.8v-4.3c0-1.5 1.2-2.7 2.7-2.7h7c1.5 0 2.7 1.2 2.7 2.7v4.3h-1.4V21z" fill="#fff"/></svg>';
+      var icon = L.divIcon({ className: 'me-pin', html: '<span class="me-pulse"></span><span class="me-body">' + svg + '</span>', iconSize: [40, 48], iconAnchor: [20, 46], popupAnchor: [0, -42] });
+      dashMe = L.marker(ll, { icon: icon, pane: 'me', zIndexOffset: 10000, title: 'ตำแหน่งปัจจุบันของคุณ' }).addTo(dashMap).bindPopup(pop);
+    }
+    if (acc && acc < 5000) {
+      if (dashMeCircle) dashMeCircle.setLatLng(ll).setRadius(acc);
+      else dashMeCircle = L.circle(ll, { radius: acc, color: '#d32f2f', weight: 1, fillColor: '#d32f2f', fillOpacity: 0.1, interactive: false }).addTo(dashMap);
+    }
+    if (byUser) { dashMap.setView(ll, 13); dashMe.openPopup(); }
+  }, function() { if (byUser) toast('warning', 'ไม่สามารถระบุตำแหน่งได้ กรุณาอนุญาตการเข้าถึงตำแหน่ง'); },
+  { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+}
+
 function renderMap(data) {
   var container = $('#dash-map');
   if (!container) return;
@@ -3207,10 +3254,21 @@ function renderMap(data) {
 
   if (!dashMap) {
     dashMap = L.map(container).setView(MAP_DEFAULT_CENTER, MAP_DEFAULT_ZOOM);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
+    var street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, className: 'tile-street',
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
-    }).addTo(dashMap);
+    });
+    var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, maxNativeZoom: 18,
+      attribution: 'ภาพดาวเทียม &copy; Esri, Maxar, Earthstar Geographics'
+    });
+    // จำการเลือกชั้นแผนที่ไว้ในเครื่อง
+    var baseKey = 'fc_dash_base';
+    var useSat = false; try { useSat = localStorage.getItem(baseKey) === 'sat'; } catch (e) {}
+    (useSat ? satellite : street).addTo(dashMap);
+    L.control.layers({ 'แผนที่ถนน': street, 'ภาพดาวเทียม': satellite }, null, { position: 'topright', collapsed: false }).addTo(dashMap);
+    initDashLocate();
+    dashMap.on('baselayerchange', function(e) { try { localStorage.setItem(baseKey, e.layer === satellite ? 'sat' : 'street'); } catch (err) {} });
     dashMarkers = L.layerGroup().addTo(dashMap);
   }
 
