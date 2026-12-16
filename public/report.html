@@ -1486,6 +1486,7 @@
   }
 </style>
 <script src="/analytics.js?v=1"></script>
+<script src="/login-helper.js"></script>
 </head>
 <body>
 
@@ -2739,10 +2740,12 @@ function showAdminLogin() {
     title: '<i class="fas fa-shield-alt"></i> เข้าสู่ระบบเจ้าหน้าที่',
     html:
       '<div style="text-align:left;">' +
-      '<label style="font-weight:600;margin-bottom:4px;display:block;">ชื่อผู้ใช้</label>' +
-      '<input id="swal-username" class="swal2-input" placeholder="Username" style="margin:0 0 12px 0;width:100%;">' +
-      '<label style="font-weight:600;margin-bottom:4px;display:block;">รหัสผ่าน</label>' +
-      '<input id="swal-password" type="password" class="swal2-input" placeholder="Password" style="margin:0;width:100%;">' +
+      '<form id="swal-login-form" onsubmit="return false" autocomplete="on">' +
+      '<div><label for="swal-username" style="font-weight:600;margin-bottom:4px;display:block;">ชื่อผู้ใช้</label>' +
+      '<input id="swal-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" class="swal2-input" placeholder="Username" style="margin:0 0 12px 0;width:100%;"></div>' +
+      '<div><label for="swal-password" style="font-weight:600;margin-bottom:4px;display:block;">รหัสผ่าน</label>' +
+      '<input id="swal-password" name="password" type="password" autocomplete="current-password" class="swal2-input" placeholder="Password" style="margin:0;width:100%;"></div>' +
+      '</form>' +
       '<a href="/api/auth/line/start" style="display:block;margin-top:14px;padding:10px;border-radius:10px;background:#06c755;color:#fff;text-align:center;font-weight:600;text-decoration:none;"><i class="fab fa-line"></i> เข้าสู่ระบบด้วย LINE</a>' +
       '<p style="margin:8px 0 0;font-size:13px;text-align:center;">ยังไม่มีบัญชี? <a href="/register.html">ลงทะเบียนเจ้าหน้าที่ / สถานศึกษา</a></p>' +
       '</div>',
@@ -2751,14 +2754,22 @@ function showAdminLogin() {
     cancelButtonText: 'ยกเลิก',
     focusConfirm: false,
     ...SWAL,
+    didOpen: function() {
+      var fm = document.getElementById('swal-login-form');
+      if (window.fcLogin) fcLogin.enhance(fm, '#swal-username', '#swal-password');
+      var uEl = document.getElementById('swal-username'), pEl = document.getElementById('swal-password');
+      (uEl.value ? pEl : uEl).focus();
+    },
     preConfirm: function() {
       var u = document.getElementById('swal-username').value.trim();
       var p = document.getElementById('swal-password').value;
       if (!u || !p) { Swal.showValidationMessage('กรุณากรอกข้อมูลให้ครบ'); return false; }
+      var fm = document.getElementById('swal-login-form');
+      if (fm && fm._fcCapture) fm._fcCapture();
       return callServer('login', u, p).then(function(res) {
-        if (!res.success) { Swal.showValidationMessage(res.message); return false; }
+        if (!res.success) { if (window.fcLogin) fcLogin.discard(); Swal.showValidationMessage(res.message); return false; }
         return res;
-      }).catch(function(err) { Swal.showValidationMessage(err.message); });
+      }).catch(function(err) { if (window.fcLogin) fcLogin.discard(); Swal.showValidationMessage(err.message); });
     }
   }).then(function(result) {
     if (result.isConfirmed && result.value) {
@@ -2767,6 +2778,7 @@ function showAdminLogin() {
       APP.user = res.user;
       APP.isPublic = false;
       localStorage.setItem('flood_token', res.token);
+      if (window.fcLogin) fcLogin.saved();
       showAppView();
       toast('success', 'เข้าสู่ระบบ Admin สำเร็จ');
     }
@@ -2785,12 +2797,15 @@ function handleLogin() {
       APP.user = res.user;
       APP.isPublic = false;
       localStorage.setItem('flood_token', res.token);
+      if (window.fcLogin) fcLogin.saved();
       showAppView();
       toast('success', 'เข้าสู่ระบบสำเร็จ');
     } else {
+      if (window.fcLogin) fcLogin.discard();
       Swal.fire({ icon: 'error', title: 'เข้าสู่ระบบไม่สำเร็จ', text: res.message, ...SWAL });
     }
   }).catch(function(err) {
+    if (window.fcLogin) fcLogin.discard();
     Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: err.message, ...SWAL });
   });
 }
@@ -5369,6 +5384,9 @@ function deleteDistrictAction(distId, distName, provId, provName) {
 }
 
 // ==================== Init on load ====================
+document.addEventListener('DOMContentLoaded', function() {
+  if (window.fcLogin) fcLogin.enhance(document.getElementById('login-form'), '#login-username', '#login-password');
+});
 document.addEventListener('DOMContentLoaded', initApp);
 document.addEventListener('DOMContentLoaded', function() {
   var p = new URLSearchParams(location.search).get('line');

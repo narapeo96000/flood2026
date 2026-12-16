@@ -35,10 +35,12 @@ async function onLogin(e) {
   $('#login-err').textContent = '';
   try {
     const r = await api('/auth/login', { method: 'POST', body: { username: f.username.value, password: f.password.value } });
+    window.fcLogin?.saved();
     f.reset();
     if (r.token) localStorage.setItem('flood_token', r.token); // ใช้ต่อในหน้าระบบรายงาน (/report)
     await start(r.user);
   } catch (err) {
+    window.fcLogin?.discard();
     $('#login-err').textContent = err.message;
   }
 }
@@ -450,6 +452,7 @@ async function main() {
   $('#hotline-district-sel').innerHTML += districts.map((d) => `<option>${esc(d)}</option>`).join('');
   $('#shelter-district-sel').innerHTML += districts.map((d) => `<option>${esc(d)}</option>`).join('');
 
+  window.fcLogin?.enhance($('#login-form'), 'input[name=username]', 'input[name=password]');
   $('#login-form').onsubmit = onLogin;
   initSchools();
   $('#logout').onclick = async () => {
