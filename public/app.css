@@ -253,3 +253,8 @@ dialog h2 { margin-top: 0; }
 #page-report .map-tools { gap: 4px 8px; font-size: clamp(.66rem, 3.05vw, .9rem); }
 #page-report .map-tools input { margin: 0 3px 0 0; }
 .about-foot .admin-btn { display: inline-block; margin: 6px 0 0 4px; padding: 3px 10px; border: 1px solid var(--blue); border-radius: 99px; color: var(--blue); text-decoration: none; font-weight: 600; white-space: nowrap; }
+
+/* ---------- ไอคอนจุดน้ำท่วม (เมฆฝน 3 สี โปร่งใส) ---------- */
+.fl-pin { background: none; border: 0; }
+.fl-pin img { display: block; width: 36px; height: 36px; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+.legend img.fl-lg { width: 18px; height: 18px; margin-right: 3px; vertical-align: -4px; }

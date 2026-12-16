@@ -434,7 +434,11 @@ function drawFloodLayer() {
   for (const p of state.flood?.points ?? []) {
     if (!p.lat || !p.lng) continue;
     const sv = SEV[p.severity] || SEV.normal;
-    L.circleMarker([p.lat, p.lng], { radius: 8, color: '#fff', weight: 2, fillColor: sv[0], fillOpacity: 0.95 })
+    const sk = SEV[p.severity] ? p.severity : 'normal';
+    L.marker([p.lat, p.lng], {
+      icon: L.divIcon({ className: 'fl-pin', html: `<img src="/icons/flood-${sk}.svg" alt="" width="36" height="36">`, iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -16] }),
+      title: `${p.school_name || ''} · ${sv[1]}`, zIndexOffset: sk === 'severe' ? 300 : sk === 'risk' ? 200 : 100,
+    })
       .bindPopup(`<b>${PLACE_ICON[p.place_type] || ''} ${esc(p.school_name)}</b><br>${esc(p.place_type)} · อ.${esc(p.district || '-')}<br>` +
         `ระดับน้ำ: <b style="color:${sv[0]}">${fmt(p.water_level_cm)} ซม. (${sv[1]})</b><br>` +
         (p.teaching_status ? `การเรียนการสอน: ${esc(p.teaching_status)}<br>` : '') +
