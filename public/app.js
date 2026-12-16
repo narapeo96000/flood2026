@@ -189,7 +189,7 @@ function renderRain() {
 }
 
 /* ---------------- แผนที่ ---------------- */
-let map, waterLayer, rainLayer, floodLayer, meMarker, meCircle;
+let map, waterLayer, rainLayer, floodLayer, meLayer, meMarker, meCircle;
 
 /* หมุดรูปคน = ตำแหน่งปัจจุบันของผู้ใช้ */
 const PERSON_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="6" r="3.4" fill="#fff"/>' +
@@ -214,29 +214,40 @@ function initMap() {
   $('#lyr-flood').onchange = (e) => (e.target.checked ? floodLayer.addTo(map) : floodLayer.remove());
   $('#lyr-water').onchange = (e) => (e.target.checked ? waterLayer.addTo(map) : waterLayer.remove());
   $('#lyr-rain').onchange = (e) => (e.target.checked ? rainLayer.addTo(map) : rainLayer.remove());
+  // ตำแหน่งของฉัน: ชั้นข้อมูลแยก อยู่บนสุด (pane สูงกว่าหมุดอื่น) เปิดอัตโนมัติเมื่อโหลดแผนที่
+  map.createPane('me').style.zIndex = 690;
+  meLayer = L.layerGroup().addTo(map);
+  $('#lyr-me').onchange = (e) => { if (e.target.checked) { meLayer.addTo(map); locateMe(false); } else meLayer.remove(); };
   $('#locate').onclick = () => {
-    if (!navigator.geolocation) { alert('อุปกรณ์นี้ไม่รองรับการระบุตำแหน่ง'); return; }
-    const b = $('#locate'), label = b.textContent;
-    b.disabled = true; b.textContent = '📍 กำลังหา…';
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        b.disabled = false; b.textContent = label;
-        const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
-        if (meMarker) meMarker.setLatLng(ll).setPopupContent(mePopup(acc));
-        else meMarker = L.marker(ll, { icon: personIcon(), zIndexOffset: 1000, title: 'ตำแหน่งปัจจุบันของคุณ', keyboard: true }).addTo(map).bindPopup(mePopup(acc));
-        if (acc && acc < 5000) {
-          if (meCircle) meCircle.setLatLng(ll).setRadius(acc);
-          else meCircle = L.circle(ll, { radius: acc, color: '#1565c0', weight: 1, fillColor: '#1565c0', fillOpacity: 0.1, interactive: false }).addTo(map);
-        }
-        map.setView(ll, 13);
-        meMarker.openPopup();
-      },
-      () => { b.disabled = false; b.textContent = label; alert('ไม่สามารถระบุตำแหน่งได้ กรุณาอนุญาตการเข้าถึงตำแหน่ง'); },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
-    );
+    const cb = $('#lyr-me');
+    if (!cb.checked) { cb.checked = true; meLayer.addTo(map); }
+    locateMe(true);
   };
+  if ($('#lyr-me').checked) locateMe(false);
   drawLayers();
   setTimeout(() => map.invalidateSize(), 50);
+}
+
+/** หาตำแหน่งแล้วปักหมุดรูปคน · byUser = กดปุ่มเอง (ซูมเข้า + เปิด popup + แจ้งเมื่อผิดพลาด) */
+function locateMe(byUser) {
+  if (!navigator.geolocation) { if (byUser) alert('อุปกรณ์นี้ไม่รองรับการระบุตำแหน่ง'); return; }
+  const b = $('#locate'), label = '📍 ตำแหน่งของฉัน';
+  b.disabled = true; b.textContent = '📍 กำลังหา…';
+  navigator.geolocation.getCurrentPosition(
+    (p) => {
+      b.disabled = false; b.textContent = label;
+      const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
+      if (meMarker) meMarker.setLatLng(ll).setPopupContent(mePopup(acc));
+      else meMarker = L.marker(ll, { icon: personIcon(), pane: 'me', zIndexOffset: 10000, title: 'ตำแหน่งปัจจุบันของคุณ', keyboard: true }).addTo(meLayer).bindPopup(mePopup(acc));
+      if (acc && acc < 5000) {
+        if (meCircle) meCircle.setLatLng(ll).setRadius(acc);
+        else meCircle = L.circle(ll, { radius: acc, color: '#d32f2f', weight: 1, fillColor: '#d32f2f', fillOpacity: 0.1, interactive: false }).addTo(meLayer);
+      }
+      if (byUser) { map.setView(ll, 13); meMarker.openPopup(); }
+    },
+    () => { b.disabled = false; b.textContent = label; if (byUser) alert('ไม่สามารถระบุตำแหน่งได้ กรุณาอนุญาตการเข้าถึงตำแหน่ง'); },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+  );
 }
 
 /* ---------------- ศูนย์พักพิง (เมนู ช่วยเหลือ) ---------------- */
@@ -359,7 +370,7 @@ function shelterNearMe() {
   navigator.geolocation.getCurrentPosition(
     (p) => {
       SH.me = [p.coords.latitude, p.coords.longitude];
-      L.marker(SH.me, { icon: personIcon(), zIndexOffset: 1000, title: 'ตำแหน่งปัจจุบันของคุณ' }).addTo(SH.layer).bindPopup(mePopup(p.coords.accuracy));
+      L.marker(SH.me, { icon: personIcon(), zIndexOffset: 10000, title: 'ตำแหน่งปัจจุบันของคุณ' }).addTo(SH.layer).bindPopup(mePopup(p.coords.accuracy));
       b.disabled = false; b.textContent = '📍 เรียงตามระยะทาง';
       renderShelters();
     },

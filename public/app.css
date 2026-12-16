@@ -234,12 +234,21 @@ dialog h2 { margin-top: 0; }
 .sh-dot span { width: 14px; height: 14px; border-width: 2px; font-size: 0; }
 .shelter-list > li.sh-more { background: none; box-shadow: none; text-align: center; padding: 4px 0 8px; }
 
-/* ---------- หมุดรูปคน (ตำแหน่งของฉัน) ---------- */
+/* ---------- หมุดรูปคน (ตำแหน่งของฉัน) สีแดง + วงกระเพื่อม ---------- */
 .me-pin { position: relative; }
 .me-pin .me-body { position: absolute; left: 4px; top: 0; width: 32px; height: 32px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
-  background: #1565c0; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; }
+  background: #d32f2f; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 2; }
 .me-pin .me-body svg { transform: rotate(45deg); }
-.me-pin .me-pulse { position: absolute; left: 12px; top: 38px; width: 16px; height: 8px; border-radius: 50%; background: rgba(21,101,192,.45);
-  animation: me-pulse 1.8s ease-out infinite; }
-@keyframes me-pulse { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(2.6); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .me-pin .me-pulse { animation: none; } }
+.me-pin .me-pulse { position: absolute; left: 6px; top: 36px; width: 28px; height: 12px; border-radius: 50%;
+  background: rgba(211,47,47,.55); border: 2px solid rgba(211,47,47,.9); z-index: 1; animation: me-pulse 1.6s ease-out infinite; }
+.me-pin .me-pulse::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid rgba(211,47,47,.7);
+  animation: me-pulse 1.6s ease-out .8s infinite; }
+@keyframes me-pulse { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .me-pin .me-pulse, .me-pin .me-pulse::after { animation: none; } }
+
+/* ---------- ลิงก์คู่มือ + แถบชั้นข้อมูล 4 ช่อง ---------- */
+.manual-link { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; font-size: 1rem; }
+.manual-link > span:first-of-type { flex: 1; }
+.manual-link > span:last-child { font-size: 1.6rem; color: var(--muted); }
+#page-report .map-tools { gap: 4px 8px; font-size: clamp(.66rem, 3.05vw, .9rem); }
+#page-report .map-tools input { margin: 0 3px 0 0; }

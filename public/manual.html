@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b4f8a">
+<title>คู่มือการใช้งาน · NARAPEO FLOOD CARE</title>
+<link rel="icon" href="/icons/favicon-48.png" type="image/png" sizes="48x48">
+<style>
+  :root { --ink: #1a2433; --muted: #5b6b7f; --line: #dde4ec; --brand: #0b4f8a; --bg: #f4f7fb; --card: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", Tahoma, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--brand); color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 2; }
+  header img { width: 36px; height: 36px; border-radius: 9px; }
+  header h1 { font-size: 1.05rem; margin: 0; line-height: 1.3; }
+  header a { margin-left: auto; color: #fff; text-decoration: none; border: 1px solid rgba(255,255,255,.6); border-radius: 10px; padding: 6px 12px; font-size: .9rem; white-space: nowrap; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 16px 48px; }
+  nav.toc { background: var(--card); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  nav.toc ol { margin: 6px 0 0; padding-left: 22px; }
+  nav.toc a { color: var(--brand); }
+  section { background: var(--card); border-radius: 14px; padding: 4px 18px 14px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); scroll-margin-top: 76px; }
+  h2 { font-size: 1.15rem; color: var(--brand); margin: 14px 0 8px; }
+  h3 { font-size: 1rem; margin: 14px 0 6px; }
+  p, li { margin: 4px 0; }
+  ol, ul { padding-left: 22px; }
+  table { width: 100%; border-collapse: collapse; font-size: .93rem; margin: 8px 0; }
+  th, td { border: 1px solid var(--line); padding: 7px 9px; text-align: left; vertical-align: top; }
+  th { background: #eef3f9; }
+  .note { background: #fff4e5; border-left: 4px solid #ef6c00; padding: 8px 12px; border-radius: 8px; margin: 8px 0; }
+  .muted { color: var(--muted); font-size: .88rem; }
+  a { color: var(--brand); }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #e6edf5; --muted: #9fb0c3; --line: #2b3a4c; --bg: #0f1722; --card: #172231; }
+    th { background: #1f2d3f; } .note { background: #2d2112; } a, nav.toc a, h2 { color: #8cc4ff; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <img src="/icons/logo.png" alt="">
+  <h1>คู่มือการใช้งาน<br><small>NARAPEO FLOOD CARE</small></h1>
+  <a href="/#settings">← กลับ</a>
+</header>
+<main>
+  <p class="muted">ฉบับวันที่ 16 ธันวาคม 2569 · สำนักงานศึกษาธิการจังหวัดนราธิวาส</p>
+
+  <nav class="toc" aria-label="สารบัญ">
+    <b>สารบัญ</b>
+    <ol>
+      <li><a href="#intro">เริ่มต้นใช้งานและติดตั้งบนมือถือ</a></li>
+      <li><a href="#situation">เมนูสถานการณ์</a></li>
+      <li><a href="#radar">เมนูเรดาร์และสายด่วน</a></li>
+      <li><a href="#help">เมนูช่วยเหลือ (SOS และศูนย์พักพิง)</a></li>
+      <li><a href="#settings">เมนูตั้งค่า</a></li>
+      <li><a href="#report">ระบบรายงานของโรงเรียนและหน่วยงาน</a></li>
+      <li><a href="#faq">ปัญหาที่พบบ่อย</a></li>
+    </ol>
+  </nav>
+
+  <section id="intro">
+    <h2>1. เริ่มต้นใช้งาน</h2>
+    <p>NARAPEO FLOOD CARE ใช้ติดตามสถานการณ์น้ำท่วม ขอความช่วยเหลือ และให้สถานศึกษารายงานผลกระทบ ใช้ผ่านเบราว์เซอร์ ไม่ต้องติดตั้งจาก App Store</p>
+    <table>
+      <tr><th>หน้า</th><th>ผู้ใช้</th></tr>
+      <tr><td>แอปหลัก (5 เมนู)</td><td>ประชาชนทุกคน ไม่ต้องเข้าสู่ระบบ</td></tr>
+      <tr><td>ระบบรายงาน (/report)</td><td>ดูได้ทุกคน รายงานได้เมื่อเข้าสู่ระบบ</td></tr>
+    </table>
+    <h3>ติดตั้งลงหน้าจอมือถือ</h3>
+    <ul>
+      <li><b>Android (Chrome):</b> เมนู ตั้งค่า → ติดตั้งแอป หรือเมนู ⋮ ของ Chrome → ติดตั้งแอป</li>
+      <li><b>iPhone / iPad (Safari):</b> ปุ่มแชร์ → เพิ่มไปยังหน้าจอโฮม แล้วเปิดแอปจากไอคอน (จำเป็นสำหรับการรับแจ้งเตือน)</li>
+    </ul>
+    <p>แถบเมนูด้านล่างมี 5 เมนู: สถานการณ์ · เรดาร์ · ช่วยเหลือ · สายด่วน · ตั้งค่า</p>
+  </section>
+
+  <section id="situation">
+    <h2>2. เมนูสถานการณ์</h2>
+    <p>แสดงภาพรวมน้ำท่วมของสถานศึกษาใน จ.นราธิวาส จากรายงานที่เจ้าหน้าที่รับเรื่องแล้ว ข้อมูลปรับทุก 1 นาที</p>
+    <ol>
+      <li><b>แถบประกาศเตือนภัย</b> ข้อความวิ่งบนสุด กดเพื่อดูรายละเอียด</li>
+      <li><b>วันที่และเวลา</b> ปัจจุบัน ปี พ.ศ.</li>
+      <li><b>ตัวเลขสรุป</b> รายงานทั้งหมด ท่วมหนัก (≥60 ซม.) เสี่ยง (30–59 ซม.) หยุดทำการสอน ผู้เรียนได้รับผลกระทบ ความเสียหาย</li>
+      <li><b>ประเภทหน่วยงาน</b> โรงเรียน ศพด. ปอเนาะ ตาดีกา มัสยิด วัด</li>
+      <li><b>แผนที่สถานการณ์</b> และสถานการณ์น้ำ ฝนสะสม 24 ชม. รายงานล่าสุด</li>
+    </ol>
+    <h3>แผนที่สถานการณ์</h3>
+    <ul>
+      <li>ชั้นข้อมูล 4 ชั้น เปิดไว้ทั้งหมด ติ๊กออกเพื่อซ่อนได้: จุดรายงานน้ำท่วม · ระดับน้ำ · ฝน 24 ชม. · ตำแหน่งฉัน</li>
+      <li><b>ตำแหน่งฉัน</b> แสดงหมุดรูปคนสีแดงพร้อมวงกระเพื่อมที่ตำแหน่งปัจจุบันโดยอัตโนมัติ เบราว์เซอร์จะขออนุญาตเข้าถึงตำแหน่งครั้งแรก ให้กด "อนุญาต"</li>
+      <li>ปุ่ม <b>📍 ตำแหน่งของฉัน</b> ซูมเข้าไปที่ตำแหน่งปัจจุบันและบอกความแม่นยำของ GPS</li>
+      <li>แตะจุดบนแผนที่เพื่อดูรายละเอียด ข้อมูลระดับน้ำและฝนมาจาก ThaiWater (สสน.)</li>
+    </ul>
+  </section>
+
+  <section id="radar">
+    <h2>3. เมนูเรดาร์และสายด่วน</h2>
+    <table>
+      <tr><th>แท็บเรดาร์</th><th>แสดง</th></tr>
+      <tr><td>เรดาร์ฝน</td><td>ภาพเรดาร์นราธิวาส รัศมี 240 กม. ของกรมอุตุนิยมวิทยา ปรับทุก 10 นาที</td></tr>
+      <tr><td>ระดับน้ำชายแดนใต้</td><td>แผนที่ระดับน้ำจาก naraflood.com</td></tr>
+      <tr><td>เส้นทางน้ำท่วม</td><td>เส้นทางที่น้ำท่วมจาก naraflood.com</td></tr>
+    </table>
+    <h3>สายด่วน</h3>
+    <ul>
+      <li>กดที่รายการเพื่อโทรออก เลือกอำเภอเพื่อดูเบอร์ในพื้นที่</li>
+      <li>ใช้ได้แม้ไม่มีอินเทอร์เน็ต · เบอร์หลัก: ปภ. 1784 · เจ็บป่วยฉุกเฉิน 1669 · ตำรวจ 191</li>
+    </ul>
+  </section>
+
+  <section id="help">
+    <h2>4. เมนูช่วยเหลือ</h2>
+    <div class="note">หากเร่งด่วนถึงชีวิต โทร 1669 หรือ 191 ทันที</div>
+    <h3>ขอความช่วยเหลือ (SOS)</h3>
+    <ol>
+      <li>กดปุ่มสีแดง <b>SOS</b> ระบบหาตำแหน่ง GPS ให้อัตโนมัติ</li>
+      <li>กรอกเบอร์โทรติดต่อกลับ (จำเป็น) ชื่อ และจำนวนคน</li>
+      <li>เลือกสิ่งที่ต้องการ เช่น อพยพ ติดอยู่ในบ้าน ผู้ป่วย/ผู้สูงอายุ อาหาร/น้ำดื่ม</li>
+      <li>เขียนจุดสังเกต แล้วกด <b>ส่งขอความช่วยเหลือ</b></li>
+      <li>หลังส่ง โทร ปภ. 1784 หรือส่ง SMS พร้อมพิกัดถึงญาติหรือผู้นำชุมชนได้</li>
+    </ol>
+    <p>ไม่มีสัญญาณ คำขอจะเก็บในเครื่องและส่งเองเมื่อกลับมามีสัญญาณ</p>
+    <h3>ศูนย์พักพิงชั่วคราว</h3>
+    <ul>
+      <li>รายชื่อ 372 แห่งจาก ปภ. แสดงเป็นรายการและแผนที่ เลือกอำเภอหรือ "เฉพาะที่เปิดรับ" ได้</li>
+      <li><b>📍 ใกล้ฉัน</b> เรียงศูนย์จากใกล้ไปไกลพร้อมระยะทาง</li>
+      <li>สีสถานะ: เขียว เปิดรับ · แดง เต็ม · เหลือง เตรียมพร้อม · เทา ปิด</li>
+      <li>แตะชื่อศูนย์เพื่อดูรายละเอียด แล้วกด <b>ดูบนแผนที่</b> หรือ <b>นำทาง</b> (Google Maps)</li>
+    </ul>
+  </section>
+
+  <section id="settings">
+    <h2>5. เมนูตั้งค่า</h2>
+    <table>
+      <tr><th>หัวข้อ</th><th>ใช้ทำอะไร</th></tr>
+      <tr><td>การแจ้งเตือน</td><td>รับประกาศเตือนภัยบนมือถือ เลือกอำเภอได้ (ไม่เลือก = ทั้งจังหวัด)</td></tr>
+      <tr><td>ติดตั้งแอป</td><td>ติดตั้งลงหน้าจอ ใช้แบบออฟไลน์ได้</td></tr>
+      <tr><td>ข้อมูลของฉัน</td><td>ชื่อและเบอร์ บันทึกอัตโนมัติในเครื่องนี้เท่านั้น ใช้เติมแบบฟอร์ม SOS</td></tr>
+      <tr><td>คู่มือการใช้งาน</td><td>หน้านี้</td></tr>
+      <tr><td>เกี่ยวกับระบบ</td><td>ช่องทางติดต่อ แจ้งปัญหา สนับสนุนการพัฒนา และตั้งค่าคุกกี้</td></tr>
+    </table>
+  </section>
+
+  <section id="report">
+    <h2>6. ระบบรายงานของโรงเรียนและหน่วยงาน</h2>
+    <p>รายงานได้เฉพาะผู้ที่เข้าสู่ระบบ: โรงเรียนรัฐและเอกชน ศพด. ปอเนาะ ตาดีกา มัสยิด และวัด</p>
+    <h3>ลงทะเบียนด้วย LINE (ครั้งแรก)</h3>
+    <ol>
+      <li>เปิด <a href="/report">/report</a> แล้วกด <b>รายงาน (เข้าสู่ระบบ)</b></li>
+      <li>กด <b>เข้าสู่ระบบด้วย LINE</b> แล้วยืนยันในแอป LINE</li>
+      <li>กรอกชื่อ เบอร์ ตำแหน่ง สังกัด อำเภอ และสถานศึกษา</li>
+      <li>รอผู้ดูแลระบบอนุมัติบัญชี แล้วเข้าสู่ระบบด้วย LINE ได้ทันที</li>
+    </ol>
+    <h3>ส่งรายงาน</h3>
+    <ol>
+      <li>เมนูด้านข้าง (☰) → <b>สร้างรายงาน</b></li>
+      <li>เลือกประเภทหน่วยงาน กรอกข้อมูลหน่วยงานและพิกัด</li>
+      <li>กรอกสถานะการเรียนการสอน ระดับน้ำ ผู้ได้รับผลกระทบ แนบรูป และความเสียหาย</li>
+      <li>รายงานมีสถานะ <b>รอดำเนินการ</b> จนเจ้าหน้าที่ <b>รับเรื่องแล้ว</b> จึงขึ้นในเมนูสถานการณ์</li>
+    </ol>
+    <p>แก้ไขรายงานของตนได้ระหว่างรอดำเนินการ ถ้า <b>ไม่รับรายงาน</b> ให้ตรวจข้อมูลแล้วส่งใหม่ · เมนู <b>กลับหน้าแรก</b> และ <b>ออกจากระบบ</b> พากลับเมนูสถานการณ์</p>
+  </section>
+
+  <section id="faq">
+    <h2>7. ปัญหาที่พบบ่อย</h2>
+    <table>
+      <tr><th>อาการ</th><th>วิธีแก้</th></tr>
+      <tr><td>หน้าจอไม่เปลี่ยนหลังระบบปรับปรุง</td><td>ปิดแอปแล้วเปิดใหม่ หรือกด Ctrl+F5 บนคอมพิวเตอร์</td></tr>
+      <tr><td>ไม่เห็นหมุดตำแหน่งฉัน</td><td>เปิด GPS และอนุญาตให้เบราว์เซอร์เข้าถึงตำแหน่ง แล้วกด "ตำแหน่งของฉัน"</td></tr>
+      <tr><td>ไม่ได้รับการแจ้งเตือน</td><td>เปิดการแจ้งเตือนในเมนูตั้งค่า บน iPhone ต้องติดตั้งแอปก่อน</td></tr>
+      <tr><td>เข้า LINE แล้วยังรายงานไม่ได้</td><td>บัญชีอาจรออนุมัติ ติดต่อผู้ดูแลตามการ์ดเกี่ยวกับระบบ</td></tr>
+      <tr><td>รายงานไม่ขึ้นในเมนูสถานการณ์</td><td>รายงานจะขึ้นเมื่อเจ้าหน้าที่รับเรื่องแล้ว</td></tr>
+    </table>
+  </section>
+</main>
+</body>
+</html>
