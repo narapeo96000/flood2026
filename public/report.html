@@ -1204,6 +1204,9 @@
   .fl-ic.fl-ic.sev-normal { background-image: url('/icons/flood-normal.svg'); }
   .fl-pin { background: none; border: 0; }
   .fl-pin span.fl-ic.fl-ic { display: block; width: 40px; height: 40px; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+  .rf-picker-wrap { margin: 0 0 18px; }
+  #rf-picker { height: 320px; border-radius: 12px; border: 1px solid var(--border-light); overflow: hidden; margin-bottom: 6px; position: relative; z-index: 0; }
+  @media (max-width: 768px) { #rf-picker { height: 280px; } }
   /* หมุดรูปคนสีแดง = ตำแหน่งปัจจุบัน (เหมือนหน้าแรก) */
   .me-pin { position: relative; }
   .me-pin .me-body { position: absolute; left: 4px; top: 0; width: 32px; height: 32px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
@@ -1950,6 +1953,10 @@
                   </div>
                 </div>
                 <div class="form-hint" id="rf-coord-hint" style="margin:-12px 0 16px;">วางพิกัดจาก Google Maps ทั้งชุด (เช่น <code>13.7563, 100.5018</code>) ลงช่องละติจูดได้เลย ระบบจะแยกให้ <span id="rf-map-link"></span></div>
+                <div class="rf-picker-wrap">
+                  <div id="rf-picker" role="application" aria-label="แผนที่กำหนดพิกัดหน่วยงาน"></div>
+                  <div class="form-hint">แตะบนแผนที่ หรือลากหมุดสีน้ำเงิน เพื่อกำหนดพิกัด · สลับแผนที่ถนน/ดาวเทียมที่มุมขวาบน · หมุดรูปคนสีแดงคือตำแหน่งปัจจุบันของคุณ</div>
+                </div>
                 <div class="form-row" id="rf-loc-row">
                   <div class="form-group" id="rf-province-group">
                     <label>จังหวัด *</label>
@@ -4227,6 +4234,80 @@ function updateMapLink() {
   el.innerHTML = (c.lat !== undefined)
     ? '· <a href="https://www.google.com/maps?q=' + c.lat + ',' + c.lng + '" target="_blank" rel="noopener">ตรวจตำแหน่งบน Google Maps</a>'
     : '';
+  rfPickerSync();
+}
+
+/* ---------- แผนที่กำหนดพิกัด (แผนที่ถนน/ดาวเทียม) ---------- */
+var rfMap = null, rfPin = null, rfMe = null, rfMeCircle = null, rfWriting = false;
+function rfMeIcon() {
+  var svg = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="6" r="3.4" fill="#fff"/><path d="M7.2 21v-6.2H5.8v-4.3c0-1.5 1.2-2.7 2.7-2.7h7c1.5 0 2.7 1.2 2.7 2.7v4.3h-1.4V21z" fill="#fff"/></svg>';
+  return L.divIcon({ className: 'me-pin', html: '<span class="me-pulse"></span><span class="me-body">' + svg + '</span>', iconSize: [40, 48], iconAnchor: [20, 46], popupAnchor: [0, -42] });
+}
+function rfPickerInit() {
+  var el = $('#rf-picker');
+  if (!el || typeof L === 'undefined') return;
+  if (!rfMap) {
+    rfMap = L.map(el).setView(MAP_DEFAULT_CENTER, MAP_DEFAULT_ZOOM);
+    var street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'tile-street',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' });
+    var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18,
+      attribution: 'ภาพดาวเทียม &copy; Esri, Maxar, Earthstar Geographics' });
+    var useSat = false; try { useSat = localStorage.getItem('fc_dash_base') === 'sat'; } catch (e) {}
+    (useSat ? sat : street).addTo(rfMap);
+    L.control.layers({ 'แผนที่ถนน': street, 'ภาพดาวเทียม': sat }, null, { position: 'topright', collapsed: false }).addTo(rfMap);
+    rfMap.on('baselayerchange', function(e) { try { localStorage.setItem('fc_dash_base', e.layer === sat ? 'sat' : 'street'); } catch (err) {} });
+    rfMap.createPane('me').style.zIndex = 650;
+    rfMap.on('click', function(e) { rfPickerWrite(e.latlng); });
+  }
+  setTimeout(function() { rfMap.invalidateSize(); }, 250);
+  var c = checkCoords(($('#rf-lat') || {}).value, ($('#rf-lng') || {}).value);
+  if (c.lat !== undefined) rfPickerSync(true);
+  else {   // ยังไม่มีพิกัด → แสดงตำแหน่งปัจจุบัน ให้ผู้ใช้แตะเพื่อปักหมุด
+    rfPickerSync();
+    rfMap.setView(MAP_DEFAULT_CENTER, MAP_DEFAULT_ZOOM);
+    rfPickerLocate();
+  }
+}
+function rfPickerSync(recenter) {
+  if (!rfMap || rfWriting) return;
+  var c = checkCoords(($('#rf-lat') || {}).value, ($('#rf-lng') || {}).value);
+  if (c.lat === undefined) { if (rfPin) { rfMap.removeLayer(rfPin); rfPin = null; } return; }
+  var ll = [c.lat, c.lng];
+  if (!rfPin) {
+    rfPin = L.marker(ll, { draggable: true, title: 'ตำแหน่งหน่วยงาน (ลากเพื่อย้าย)', zIndexOffset: 500 }).addTo(rfMap);
+    rfPin.on('dragend', function() { rfPickerWrite(rfPin.getLatLng()); });
+  } else rfPin.setLatLng(ll);
+  rfMap.setView(ll, Math.max(rfMap.getZoom(), 16));
+}
+function rfPickerWrite(ll) {   // ผู้ใช้แตะ/ลากหมุดบนแผนที่ → เขียนลงช่องละติจูด/ลองจิจูด
+  rfWriting = true;
+  try {
+    $('#rf-lat').value = ll.lat.toFixed(6);
+    $('#rf-lng').value = ll.lng.toFixed(6);
+    if (!rfPin) {
+      rfPin = L.marker(ll, { draggable: true, title: 'ตำแหน่งหน่วยงาน (ลากเพื่อย้าย)', zIndexOffset: 500 }).addTo(rfMap);
+      rfPin.on('dragend', function() { rfPickerWrite(rfPin.getLatLng()); });
+    } else rfPin.setLatLng(ll);
+    updateMapLink();
+  } finally { rfWriting = false; }
+}
+function rfPickerMe(co, fly) {   // หมุดรูปคนสีแดง + วงความแม่นยำ
+  if (!rfMap || !co) return;
+  var ll = [co.latitude, co.longitude];
+  if (rfMe) rfMe.setLatLng(ll);
+  else rfMe = L.marker(ll, { icon: rfMeIcon(), pane: 'me', zIndexOffset: 10000, title: 'ตำแหน่งปัจจุบันของคุณ', interactive: false }).addTo(rfMap);
+  if (co.accuracy && co.accuracy < 5000) {
+    if (rfMeCircle) rfMeCircle.setLatLng(ll).setRadius(co.accuracy);
+    else rfMeCircle = L.circle(ll, { radius: co.accuracy, color: '#d32f2f', weight: 1, fillColor: '#d32f2f', fillOpacity: 0.1, interactive: false }).addTo(rfMap);
+  }
+  if (fly) rfMap.setView(ll, 16);
+}
+function rfPickerLocate() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(function(p) {
+    var hasPin = !!rfPin;
+    rfPickerMe(p.coords, !hasPin);
+  }, function() {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
 }
 
 function useMyLocation() {
@@ -4237,6 +4318,7 @@ function useMyLocation() {
     $('#rf-lat').value = pos.coords.latitude.toFixed(6);
     $('#rf-lng').value = pos.coords.longitude.toFixed(6);
     updateMapLink();
+    rfPickerMe(pos.coords, false);
     toast('success', 'ได้ตำแหน่งแล้ว (คลาดเคลื่อนประมาณ ' + Math.round(pos.coords.accuracy) + ' ม.)');
   }, function(err) {
     Swal.close();
@@ -4289,6 +4371,7 @@ function initReportForm() {
   if (hint) hint.textContent = 'พิมพ์รหัสหรือเลือกจากรายการ ระบบจะเติมชื่อ จังหวัด อำเภอ และพิกัดให้';
   updateFloodDays();
   updateMapLink();
+  setTimeout(rfPickerInit, 120);
   setTeaching('');
   setPlaceType('โรงเรียน');
 
@@ -4329,6 +4412,7 @@ function fillReportForm(r) {
   }
   updateFloodDays();
   updateMapLink();
+  setTimeout(rfPickerInit, 150);
 
   var provEl = $('#rf-province');
   if (provEl) provEl.value = r.province || '';
