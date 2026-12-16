@@ -1,7 +1,7 @@
 /* NARAPEO FLOOD CARE — service worker: ออฟไลน์ + Web Push + ส่ง SOS ที่ค้าง */
 importScripts('/queue.js');
 
-const VERSION = 'fc-v53';
+const VERSION = 'fc-v54';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data-v1';
 const TILES = 'tiles-v1';

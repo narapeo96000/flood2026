@@ -1327,17 +1327,18 @@
   .p-pondok { --t-ic: #22d3ee; --t-line: rgba(34,211,238,.5);  --t-soft: rgba(34,211,238,.08);  --t-solid: linear-gradient(135deg,#0e7490,#155e75); --t-glow: rgba(8,145,178,.45); }
   .p-tadika { --t-ic: #a78bfa; --t-line: rgba(167,139,250,.5); --t-soft: rgba(167,139,250,.08); --t-solid: linear-gradient(135deg,#6d28d9,#4c1d95); --t-glow: rgba(124,58,237,.45); }
   .p-cdc    { --t-ic: #f472b6; --t-line: rgba(244,114,182,.5); --t-soft: rgba(244,114,182,.08); --t-solid: linear-gradient(135deg,#be185d,#9d174d); --t-glow: rgba(219,39,119,.45); }
-  /* วัด/มัสยิด: แสดงเฉพาะช่องที่ใช้ และเรียง ชื่อ → หมู่บ้าน → หมู่ที่ → ตำบล → อำเภอ → จังหวัด */
+  /* วัด/มัสยิด: เรียงช่องเหมือนประเภทอื่น (จังหวัด → อำเภอ → ชื่อ → สังกัด) แทรก หมู่บ้าน/หมู่ที่/ตำบล หลังอำเภอ */
   .only-religious { display: none; }
   #report-form-el.is-religious .only-religious { display: block; }
   #report-form-el.is-religious .hide-religious { display: none !important; }
   #report-form-el.is-religious #rf-loc-row { flex-wrap: wrap; row-gap: 0; }
-  #report-form-el.is-religious #rf-name-group { order: 1; flex: 1 1 100%; }
-  #report-form-el.is-religious #rf-village-group { order: 2; flex: 1 1 36%; }
-  #report-form-el.is-religious #rf-moo-group { order: 3; flex: 1 1 14%; }
-  #report-form-el.is-religious #rf-subdistrict-group { order: 4; flex: 1 1 36%; }
-  #report-form-el.is-religious #rf-district-group { order: 5; flex: 1 1 45%; }
-  #report-form-el.is-religious #rf-province-group { order: 6; flex: 1 1 45%; }
+  #report-form-el.is-religious #rf-province-group,
+  #report-form-el.is-religious #rf-district-group,
+  #report-form-el.is-religious #rf-name-group,
+  #report-form-el.is-religious #rf-affiliation-group { flex: 1 1 45%; }
+  #report-form-el.is-religious #rf-village-group { flex: 1 1 36%; }
+  #report-form-el.is-religious #rf-moo-group { flex: 1 1 14%; }
+  #report-form-el.is-religious #rf-subdistrict-group { flex: 1 1 36%; }
   .place-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; margin-left: 6px; border-radius: 99px; font-size: 11.5px; font-weight: 700;
     white-space: nowrap; vertical-align: middle; color: var(--t-ic); border: 1px solid var(--t-line); background: var(--t-soft); }
   .teach-opt {
@@ -1923,16 +1924,6 @@
                     </label>
                   </div>
                 </div>
-                <div class="form-row" id="rf-reporter-name-row" style="display:none;">
-                  <div class="form-group">
-                    <label>ชื่อผู้รายงาน *</label>
-                    <input type="text" id="rf-reporter-name" class="form-control" placeholder="ชื่อ-สกุล ผู้รายงาน">
-                  </div>
-                  <div class="form-group">
-                    <label>เบอร์ติดต่อ</label>
-                    <input type="text" id="rf-reporter-phone" class="form-control" placeholder="เบอร์โทรศัพท์">
-                  </div>
-                </div>
                 <div class="form-row">
                   <div class="form-group hide-religious">
                     <label for="rf-school-code" id="rf-school-code-label">รหัสสถานศึกษา</label>
@@ -2105,6 +2096,23 @@
                     <tbody id="rf-damages-body"></tbody>
                   </table>
                   <button type="button" class="add-row-btn" onclick="addDamageRow()"><i class="fas fa-plus"></i> เพิ่มรายการ</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ผู้รายงาน (แสดงเมื่อผู้รายงานสาธารณะ หรือวัด/มัสยิด) -->
+            <div class="card mb-24" id="rf-reporter-name-row" style="display:none;">
+              <div class="card-header"><h3><i class="fas fa-user-pen"></i> ผู้รายงาน</h3></div>
+              <div class="card-body">
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>ชื่อผู้รายงาน *</label>
+                    <input type="text" id="rf-reporter-name" class="form-control" placeholder="ชื่อ-สกุล ผู้รายงาน">
+                  </div>
+                  <div class="form-group">
+                    <label>เบอร์ติดต่อ</label>
+                    <input type="text" id="rf-reporter-phone" class="form-control" placeholder="เบอร์โทรศัพท์">
+                  </div>
                 </div>
               </div>
             </div>
