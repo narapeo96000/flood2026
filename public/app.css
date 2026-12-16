@@ -258,3 +258,5 @@ dialog h2 { margin-top: 0; }
 .fl-pin { background: none; border: 0; }
 .fl-pin img { display: block; width: 36px; height: 36px; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
 .legend img.fl-lg { width: 18px; height: 18px; margin-right: 3px; vertical-align: -4px; }
+.ws-pin { background: none; border: 0; }
+.ws-pin img { display: block; width: 34px; height: 34px; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
