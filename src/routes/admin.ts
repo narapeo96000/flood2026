@@ -4,6 +4,7 @@ import { audit, createSession, destroySession, hashPassword, readSession, requir
 import { enqueuePush, processPushJobs } from '../lib/push';
 import { approvalMessage, linePush } from '../lib/linepush';
 import { refreshSources } from '../lib/sources';
+import { logUsage } from '../lib/usage';
 import { clientIp, newId, num, rateLimit, sha256Hex, str } from '../lib/util';
 
 /* ---------- เข้าสู่ระบบ ---------- */
@@ -28,6 +29,7 @@ authRoutes.post('/login', async (c) => {
   }
   const { token, ...s } = await createSession(c, u);
   await audit(c.env.DB, u.id, 'login', u.id);
+  c.executionCtx.waitUntil(logUsage(c.env.DB, { actor: { userId: u.id, username: u.username, role: u.role }, action: 'login', ip: clientIp(c.req.raw), ua: c.req.header('user-agent') || '' }));
   return c.json({ ok: true, user: s, token });
 });
 
@@ -69,6 +71,27 @@ adminRoutes.use('*', requireRole(STAFF_ROLES));
 
 const ADMIN_ONLY = requireRole(['admin']);
 const CAN_ALERT = requireRole(['admin', 'province']);
+
+/* บันทึกการใช้งาน (เฉพาะ admin): ?user=ชื่อผู้ใช้/LINE ID &action= &from=YYYY-MM-DD &to= &limit= &format=csv */
+adminRoutes.get('/usage-log', ADMIN_ONLY, async (c) => {
+  const q = c.req.query();
+  const w: string[] = [], p: unknown[] = [];
+  if (q.user) { w.push('(username = ? OR user_id = ? OR line_user_id = ?)'); p.push(q.user, q.user, q.user); }
+  if (q.action) { w.push('action = ?'); p.push(q.action.slice(0, 60)); }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(q.from || '')) { w.push('at >= ?'); p.push(q.from); }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(q.to || '')) { w.push('at < date(?, \'+1 day\')'); p.push(q.to); }
+  const limit = Math.min(Math.max(Number(q.limit) || 200, 1), q.format === 'csv' ? 20000 : 1000);
+  const { results } = await c.env.DB
+    .prepare(`SELECT at, user_id, username, role, line_user_id, auth_via, action, detail, ok, ip, ua FROM usage_log ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY id DESC LIMIT ${limit}`)
+    .bind(...p).all<any>();
+  if (q.format === 'csv') {
+    const cols = ['at', 'username', 'role', 'line_user_id', 'auth_via', 'action', 'detail', 'ok', 'ip', 'ua'];
+    const esc = (v: unknown) => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const body = '\uFEFF' + [cols.join(','), ...results.map((r) => cols.map((k) => esc(r[k])).join(','))].join('\r\n');
+    return new Response(body, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="usage-log.csv"', 'Cache-Control': 'no-store' } });
+  }
+  return c.json({ rows: results });
+});
 
 /* SOS */
 adminRoutes.get('/sos', async (c) => {

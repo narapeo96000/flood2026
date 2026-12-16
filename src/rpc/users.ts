@@ -2,6 +2,7 @@
 import { audit, hashPassword, verifyPassword } from '../lib/auth';
 import { approvalMessage, linePush } from '../lib/linepush';
 import { randomToken, sha256Hex } from '../lib/util';
+import { findDuplicateName, nextUnitCode } from '../lib/unitcode';
 import {
   ALLOWED_ROLES, DEFAULT_PLACE_TYPE, PLACE_TYPES, PW_MIN_LENGTH, type Ctx, blank, counterAdd, counterGet, isActive,
   issueToken, loadSchools, norm, normSchoolCode, normUser, parseCoords, placeTypeOf, rateTake, requireAuth, requireRole,
@@ -49,6 +50,7 @@ export async function login(ctx: Ctx, username: unknown, password: unknown) {
   await ctx.db.prepare('DELETE FROM counters WHERE key = ?').bind(failKey).run();
   const token = await issueToken(ctx.db, row.id, Number(row.session_version), null);
   ctx.setCookie?.(token);
+  ctx.actor = { userId: row.id, username: row.username, role: row.role };
   return {
     success: true,
     token,
@@ -279,9 +281,74 @@ export async function addSchool(ctx: Ctx, token: unknown, data: any) {
   if (v.affiliation_id && !(await affRef(ctx, v.affiliation_id))) v.affiliation_id = null;
   v.id = crypto.randomUUID();
   if (v.active === undefined) v.active = 1;
+  if (!v.school_code) v.school_code = await nextUnitCode(ctx.db, v.place_type || DEFAULT_PLACE_TYPE);   // ไม่มีรหัส → สร้างให้อัตโนมัติ
   const cols = Object.keys(v);
   await ctx.db.prepare(`INSERT INTO schools (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((k) => v[k])).run();
-  return { success: true, id: v.id };
+  return { success: true, id: v.id, school_code: v.school_code };
+}
+
+const UNIT_ROLES = ['admin', 'affiliation', 'province', 'district', 'school', 'reporter'] as const;
+
+/** ตรวจรหัส/ชื่อหน่วยงานซ้ำ (ใช้ในฟอร์มรายงาน) — ไม่พบซ้ำ = ใช้งานได้ */
+export async function checkUnit(ctx: Ctx, token: unknown, data: any) {
+  const s0 = await requireRole(ctx, token, [...UNIT_ROLES]);
+  if (s0.userId === 'public') return { code: { taken: false }, name: { taken: false }, nextCode: '' };
+  data = data || {};
+  const pt = PLACE_TYPES.includes(norm(data.place_type)) ? norm(data.place_type) : DEFAULT_PLACE_TYPE;
+  const exceptId = norm(data.exceptId);
+  const code = normSchoolCode(data.school_code);
+  const name = str(data.name, 200);
+  const out: any = { code: { taken: false }, name: { taken: false }, nextCode: await nextUnitCode(ctx.db, pt) };
+  if (code) {
+    const r = await ctx.db.prepare('SELECT id, name, place_type FROM schools WHERE school_code = ? AND id <> ?').bind(code, exceptId).first<any>();
+    if (r) out.code = { taken: true, by: { id: r.id, name: r.name, place_type: r.place_type } };
+  }
+  if (name) {
+    const r = await findDuplicateName(ctx.db, pt, name, str(data.district, 100), exceptId);
+    if (r) out.name = { taken: true, by: { id: r.id, name: r.name, school_code: r.school_code, district: r.district } };
+  }
+  return out;
+}
+
+/** เพิ่ม/แก้ไขหน่วยงานจากฟอร์มรายงาน: เพิ่มได้ทุกบัญชีที่ล็อกอิน · แก้ได้เฉพาะ admin, ผู้ที่เพิ่มเอง หรือบัญชีที่ผูกกับหน่วยงานนั้น */
+export async function saveUnit(ctx: Ctx, token: unknown, data: any) {
+  const s = await requireRole(ctx, token, [...UNIT_ROLES]);
+  if (s.userId === 'public') return { success: false, message: 'ผู้รายงานทั่วไปเพิ่มหน่วยงานในทะเบียนไม่ได้ — กรุณาเข้าสู่ระบบเจ้าหน้าที่' };
+  data = data || {};
+  const id = norm(data.id);
+  const cur = id ? await ctx.db.prepare('SELECT * FROM schools WHERE id = ?').bind(id).first<any>() : null;
+  if (id && !cur) return { success: false, message: 'ไม่พบหน่วยงานในทะเบียน' };
+  if (cur && s.role !== 'admin' && cur.created_by !== s.userId && String(s.school_id || '') !== id) {
+    return { success: false, message: 'ไม่มีสิทธิ์แก้ไขหน่วยงานนี้ในทะเบียน — แจ้งผู้ดูแลระบบ หรือเพิ่มเป็นหน่วยงานใหม่' };
+  }
+  const c = sanitizeSchool({ ...data, active: undefined }, !!cur);
+  if (c.error) return { success: false, message: c.error };
+  const v = c.values!;
+  const name = v.name ?? cur?.name;
+  if (!name) return { success: false, message: 'กรุณาระบุชื่อหน่วยงาน' };
+  const pt = v.place_type ?? (cur ? placeTypeOf(cur) : DEFAULT_PLACE_TYPE);
+  const district = v.district ?? cur?.district ?? '';
+  if (v.school_code && (await schoolCodeTaken(ctx, v.school_code, id))) return { success: false, message: 'รหัสหน่วยงานนี้ถูกใช้กับหน่วยงานอื่นแล้ว' };
+  const dup = await findDuplicateName(ctx.db, pt, name, district, id);
+  if (dup) return { success: false, message: 'มีชื่อหน่วยงานนี้ในอำเภอเดียวกันแล้ว', duplicate: { id: dup.id, name: dup.name, school_code: dup.school_code } };
+  if (v.affiliation_id && !(await affRef(ctx, v.affiliation_id))) v.affiliation_id = null;
+  if (cur) {
+    const cols = Object.keys(v);
+    if (cols.length) await ctx.db.prepare(`UPDATE schools SET ${cols.map((k) => k + ' = ?').join(', ')} WHERE id = ?`).bind(...cols.map((k) => v[k]), id).run();
+    await audit(ctx.db, s.userId, 'unit_update', id, { fields: cols });
+    const row = await ctx.db.prepare('SELECT * FROM schools WHERE id = ?').bind(id).first<any>();
+    return { success: true, unit: blank(row) };
+  }
+  v.id = crypto.randomUUID();
+  v.active = 1;
+  v.source = 'report';
+  v.created_by = s.userId;
+  v.province = v.province || ctx.env.DEFAULT_PROVINCE;
+  if (!v.school_code) v.school_code = await nextUnitCode(ctx.db, pt);
+  const cols = Object.keys(v);
+  await ctx.db.prepare(`INSERT INTO schools (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((k) => v[k])).run();
+  await audit(ctx.db, s.userId, 'unit_add', v.id, { name: v.name, place_type: pt });
+  return { success: true, unit: { ...v, active: true } };
 }
 
 export async function updateSchool(ctx: Ctx, token: unknown, schoolId: unknown, data: any) {

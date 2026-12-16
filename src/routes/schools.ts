@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { audit, requireRole } from '../lib/auth';
 import { PLACE_TYPES, normSchoolCode } from '../rpc/core';
+import { fillMissingCodes } from '../lib/unitcode';
 
 const schools = new Hono<AppEnv>();
 schools.use('*', requireRole(['admin']));
@@ -121,8 +122,9 @@ schools.post('/import', async (c) => {
   }
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
   const linked = (await linkReports(db)) + (await linkByName(db));
-  await audit(db, c.get('session').uid, 'schools_import', '', { added, updated, skipped });
-  return c.json({ ok: true, added, updated, skipped, linked, errors });
+  const coded = await fillMissingCodes(db);
+  await audit(db, c.get('session').uid, 'schools_import', '', { added, updated, skipped, coded });
+  return c.json({ ok: true, added, updated, skipped, linked, errors, coded });
 });
 
 /* ---------- ดึงจาก GD-Catalog จังหวัดนราธิวาส (ชุดข้อมูล "จำนวนนักเรียนรายสถานศึกษา") ---------- */
@@ -195,8 +197,9 @@ schools.post('/gdcatalog', async (c) => {
   for (let i = 0; i < stmts.length; i += 100) await db.batch(stmts.slice(i, i + 100));
   const linked = await linkByName(db);
   await setSetting(db, 'gdcatalog_schools_synced', JSON.stringify({ at: new Date().toISOString(), year, added, updated }));
-  await audit(db, c.get('session').uid, 'schools_gdcatalog', '', { year, added, updated, skipped, linked });
-  return c.json({ ok: true, year, added, updated, skipped, linked });
+  const coded = await fillMissingCodes(db);
+  await audit(db, c.get('session').uid, 'schools_gdcatalog', '', { year, added, updated, skipped, linked, coded });
+  return c.json({ ok: true, year, added, updated, skipped, linked, coded });
 });
 
 /* ---------- ทะเบียนมัสยิด: GD-Catalog ชุดข้อมูล 14_50 "รายชื่อมัสยิด" (ที่ทำการปกครองจังหวัดนราธิวาส) ---------- */
@@ -272,8 +275,9 @@ schools.post('/gdcatalog-mosques', async (c) => {
   for (let i = 0; i < stmts.length; i += 100) await db.batch(stmts.slice(i, i + 100));
   const linked = await linkByName(db);
   await setSetting(db, 'gdcatalog_mosques_synced', JSON.stringify({ at: new Date().toISOString(), added, updated }));
-  await audit(db, c.get('session').uid, 'mosques_gdcatalog', '', { added, updated, skipped, linked });
-  return c.json({ ok: true, added, updated, skipped, linked });
+  const coded = await fillMissingCodes(db);
+  await audit(db, c.get('session').uid, 'mosques_gdcatalog', '', { added, updated, skipped, linked, coded });
+  return c.json({ ok: true, added, updated, skipped, linked, coded });
 });
 
 /** ผูกรายงานที่ยังไม่ผูก ด้วยชื่อ (ตัดคำว่า โรงเรียน) + อำเภอ */
@@ -326,8 +330,9 @@ schools.post('/from-reports', async (c) => {
      WHERE (school_id IS NULL OR school_id = '') AND (school_code IS NULL OR school_code = '')`
   ).run();
   const linked = (await linkReports(db)) + (await linkByName(db));
-  await audit(db, c.get('session').uid, 'schools_from_reports', '', { added });
-  return c.json({ ok: true, added, linked });
+  const coded = await fillMissingCodes(db);
+  await audit(db, c.get('session').uid, 'schools_from_reports', '', { added, coded });
+  return c.json({ ok: true, added, linked, coded });
 });
 
 /** ผูก reports.school_id และ users.school_id (ผู้ใช้ที่ลงทะเบียนพร้อมรหัส) จากรหัสสถานศึกษา */

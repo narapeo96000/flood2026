@@ -260,3 +260,4 @@ dialog h2 { margin-top: 0; }
 .legend img.fl-lg { width: 18px; height: 18px; margin-right: 3px; vertical-align: -4px; }
 .ws-pin { background: none; border: 0; }
 .ws-pin img { display: block; width: 34px; height: 34px; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+.about-card p { margin: 0 0 6px; } .about-card ul, .about-card ol { margin: 4px 0 6px 20px; padding: 0; } .about-card a { color: inherit; text-decoration: underline; }

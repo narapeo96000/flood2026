@@ -1205,6 +1205,33 @@
   .fl-pin { background: none; border: 0; }
   .fl-pin span.fl-ic.fl-ic { display: block; width: 40px; height: 40px; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
   .rf-picker-wrap { margin: 0 0 18px; }
+  /* ตารางรายการรายงาน: แสดงครบในหน้าเดียว ไม่ต้องเลื่อนซ้าย-ขวา */
+  .table-wrapper:has(.rpt-table) { overflow-x: visible; }
+  .rpt-table { width: 100%; table-layout: fixed; font-size: 13px; }
+  .rpt-table th, .rpt-table td { padding: 9px 8px; white-space: normal; word-break: break-word; vertical-align: middle; }
+  .rpt-table th:nth-child(1) { width: 25%; } .rpt-table th:nth-child(2) { width: 15%; } .rpt-table th:nth-child(3) { width: 9%; }
+  .rpt-table th:nth-child(4) { width: 8%; } .rpt-table th:nth-child(5) { width: 10%; } .rpt-table th:nth-child(6) { width: 13%; }
+  .rpt-table th:nth-child(7) { width: 10%; } .rpt-table th:nth-child(8) { width: 10%; text-align: center; }
+  .rpt-table td.actions { text-align: center; }
+  .rpt-table .rep-chk { margin-right: 6px; vertical-align: middle; }
+  @media (max-width: 900px) {
+    .rpt-table, .rpt-table tbody, .rpt-table tr, .rpt-table td { display: block; width: 100%; }
+    .rpt-table thead { display: none; }
+    .rpt-table tr { border: 1px solid var(--border, rgba(148,163,184,.3)); border-radius: 12px; margin-bottom: 10px; padding: 6px 4px; }
+    .rpt-table td { display: flex; justify-content: space-between; gap: 12px; padding: 5px 10px; text-align: right; border: 0; }
+    .rpt-table td::before { content: attr(data-label); color: var(--text-muted, #94a3b8); font-size: 12px; text-align: left; flex: none; }
+    .rpt-table td.c-unit { display: block; text-align: left; font-size: 14px; }
+    .rpt-table td.c-unit::before, .rpt-table td.actions::before { display: none; }
+    .rpt-table td.actions { text-align: right; }
+  }
+  .unit-status { margin: -4px 0 16px; font-size: 13.5px; display: none; }
+  .unit-status.show { display: block; }
+  .unit-status .us { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid; line-height: 1.5; flex-wrap: wrap; }
+  .unit-status .us i { margin-top: 3px; }
+  .unit-status .us.ok { color: #16a34a; background: rgba(22,163,74,.12); border-color: rgba(22,163,74,.45); }
+  .unit-status .us.warn { color: #f59e0b; background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.45); }
+  .unit-status .us.bad { color: #ef4444; background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.45); }
+  .unit-status .us .us-btn { margin-left: auto; font-size: 12.5px; padding: 3px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
   #rf-picker { height: 320px; border-radius: 12px; border: 1px solid var(--border-light); overflow: hidden; margin-bottom: 6px; position: relative; z-index: 0; }
   @media (max-width: 768px) { #rf-picker { height: 280px; } }
   /* หมุดรูปคนสีแดง = ตำแหน่งปัจจุบัน (เหมือนหน้าแรก) */
@@ -1878,9 +1905,9 @@
                 <button type="button" class="btn btn-sm btn-danger" onclick="deleteSelectedReports()"><i class="fas fa-trash-can"></i> ลบที่เลือก</button>
               </div>
               <div class="table-wrapper">
-                <table>
+                <table class="rpt-table">
                   <thead>
-                    <tr><th>#</th><th>หน่วยงาน</th><th>จังหวัด</th><th>อำเภอ</th><th>วันที่</th><th>ระดับน้ำ</th><th>ผู้ได้รับผลกระทบ</th><th>การเรียนการสอน / ศาสนกิจ</th><th>สถานะ</th><th></th></tr>
+                    <tr><th>หน่วยงาน</th><th>จังหวัด / อำเภอ</th><th>วันที่</th><th>ระดับน้ำ</th><th>ผู้ได้รับผลกระทบ</th><th>การเรียนการสอน / ศาสนกิจ</th><th>สถานะ</th><th>เมนูจัดการ</th></tr>
                   </thead>
                   <tbody id="reports-tbody"></tbody>
                 </table>
@@ -1925,9 +1952,9 @@
                   </div>
                 </div>
                 <div class="form-row">
-                  <div class="form-group hide-religious">
+                  <div class="form-group">
                     <label for="rf-school-code" id="rf-school-code-label">รหัสสถานศึกษา</label>
-                    <input type="text" id="rf-school-code" class="form-control" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="เช่น 1050130001">
+                    <input type="text" id="rf-school-code" class="form-control" maxlength="20" autocomplete="off" placeholder="เช่น 1050130001">
                     <div class="form-hint" id="rf-school-code-hint">พิมพ์รหัสหรือเลือกจากรายการ ระบบจะเติมชื่อ จังหวัด อำเภอ และพิกัดให้</div>
                   </div>
                   <div class="form-group">
@@ -2001,6 +2028,7 @@
                     </select>
                   </div>
                 </div>
+                <div id="rf-unit-status" class="unit-status" aria-live="polite"></div>
                 <div class="form-group only-religious" id="rf-worship-group">
                   <label id="rf-worship-label">สถานะการปฏิบัติศาสนกิจ *</label>
                   <div class="teach-options worship-options" style="grid-template-columns:repeat(2,minmax(0,1fr));" role="radiogroup" aria-labelledby="rf-worship-label">
@@ -2581,12 +2609,12 @@ var PLACE_TYPES = ['โรงเรียน', 'ศพด.', 'ปอเนาะ
 var PLACE_CLS  = { 'โรงเรียน': 'p-school', 'วัด': 'p-temple', 'มัสยิด': 'p-mosque', 'ศพด.': 'p-cdc', 'ปอเนาะ': 'p-pondok', 'ตาดีกา': 'p-tadika' };
 var PLACE_ICON = { 'โรงเรียน': 'fa-school', 'วัด': 'fa-vihara', 'มัสยิด': 'fa-mosque', 'ศพด.': 'fa-child-reaching', 'ปอเนาะ': 'fa-book-quran', 'ตาดีกา': 'fa-children' };
 var PLACE_UI = {
-  'โรงเรียน': { code: 'รหัสสถานศึกษา', name: 'ชื่อโรงเรียน', ph: 'ชื่อโรงเรียน/วิทยาลัย', rooms: 'ห้องเรียนได้รับผลกระทบ', people: 'จำนวนนักเรียนได้รับผลกระทบ', teach: true, aff: true, online: true },
-  'วัด':     { code: 'รหัสวัด (ถ้ามี)', name: 'ชื่อวัด *', ph: 'เช่น วัดชลธาราสิงเห', rooms: 'อาคาร/กุฏิได้รับผลกระทบ', people: 'จำนวนพระภิกษุที่ได้รับผลกระทบ (รูป)', unit: 'รูป', teach: false, aff: false, religious: true },
-  'มัสยิด':  { code: 'รหัสมัสยิด (ถ้ามี)', name: 'ชื่อมัสยิด *', ph: 'เช่น มัสยิดกลางจังหวัดนราธิวาส', rooms: 'อาคารได้รับผลกระทบ', people: 'จำนวนผู้ได้รับผลกระทบ (คน)', unit: 'คน', teach: false, aff: false, religious: true },
-  'ศพด.':    { code: 'รหัสศูนย์ (ถ้ามี)', name: 'ชื่อศูนย์พัฒนาเด็กเล็ก', ph: 'เช่น ศพด.บ้านทอน', rooms: 'ห้องเรียนได้รับผลกระทบ', people: 'จำนวนเด็กเล็กได้รับผลกระทบ', teach: true, aff: true },
-  'ปอเนาะ':  { code: 'เลขที่ใบอนุญาต/รหัส (ถ้ามี)', name: 'ชื่อสถาบันศึกษาปอเนาะ', ph: 'เช่น สถาบันศึกษาปอเนาะ...', rooms: 'อาคาร/ห้องเรียนได้รับผลกระทบ', people: 'จำนวนผู้เรียนได้รับผลกระทบ', teach: true, aff: true, online: true },
-  'ตาดีกา':  { code: 'รหัสศูนย์ (ถ้ามี)', name: 'ชื่อศูนย์ตาดีกา', ph: 'เช่น ตาดีกามัสยิด...', rooms: 'ห้องเรียนได้รับผลกระทบ', people: 'จำนวนนักเรียนตาดีกาได้รับผลกระทบ', teach: true, aff: true }
+  'โรงเรียน': { code: 'รหัสสถานศึกษา (ว่าง = สร้างให้)', name: 'ชื่อโรงเรียน', ph: 'ชื่อโรงเรียน/วิทยาลัย', rooms: 'ห้องเรียนได้รับผลกระทบ', people: 'จำนวนนักเรียนได้รับผลกระทบ', teach: true, aff: true, online: true },
+  'วัด':     { code: 'รหัสวัด (ว่าง = สร้างให้)', name: 'ชื่อวัด *', ph: 'เช่น วัดชลธาราสิงเห', rooms: 'อาคาร/กุฏิได้รับผลกระทบ', people: 'จำนวนพระภิกษุที่ได้รับผลกระทบ (รูป)', unit: 'รูป', teach: false, aff: false, religious: true },
+  'มัสยิด':  { code: 'รหัสมัสยิด (ว่าง = สร้างให้)', name: 'ชื่อมัสยิด *', ph: 'เช่น มัสยิดกลางจังหวัดนราธิวาส', rooms: 'อาคารได้รับผลกระทบ', people: 'จำนวนผู้ได้รับผลกระทบ (คน)', unit: 'คน', teach: false, aff: false, religious: true },
+  'ศพด.':    { code: 'รหัสศูนย์ (ว่าง = สร้างให้)', name: 'ชื่อศูนย์พัฒนาเด็กเล็ก', ph: 'เช่น ศพด.บ้านทอน', rooms: 'ห้องเรียนได้รับผลกระทบ', people: 'จำนวนเด็กเล็กได้รับผลกระทบ', teach: true, aff: true },
+  'ปอเนาะ':  { code: 'รหัสสถาบัน (ว่าง = สร้างให้)', name: 'ชื่อสถาบันศึกษาปอเนาะ', ph: 'เช่น สถาบันศึกษาปอเนาะ...', rooms: 'อาคาร/ห้องเรียนได้รับผลกระทบ', people: 'จำนวนผู้เรียนได้รับผลกระทบ', teach: true, aff: true, online: true },
+  'ตาดีกา':  { code: 'รหัสศูนย์ (ว่าง = สร้างให้)', name: 'ชื่อศูนย์ตาดีกา', ph: 'เช่น ตาดีกามัสยิด...', rooms: 'ห้องเรียนได้รับผลกระทบ', people: 'จำนวนนักเรียนตาดีกาได้รับผลกระทบ', teach: true, aff: true }
 };
 function placeTypeOf(r) { var t = String((r && r.place_type) || '').trim(); return PLACE_TYPES.indexOf(t) > -1 ? t : 'โรงเรียน'; }
 function placeChip(r) {
@@ -3867,26 +3895,26 @@ function renderReportsTable(reports) {
     var fProv = $('#filter-province'), fDist = $('#filter-district'), fStatus = $('#filter-status');
     var hasFilter = (fProv && fProv.value) || (fDist && fDist.value) || (fStatus && fStatus.value);
     var msg = hasFilter ? 'ไม่พบรายงานที่ตรงกับเงื่อนไขที่เลือก' : 'ยังไม่มีรายงาน';
-    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted" style="padding:40px;">' + msg + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted" style="padding:40px;">' + msg + '</td></tr>';
     return;
   }
   var adm = canDeleteReport();
   var th0 = tbody.parentNode && tbody.parentNode.querySelector('thead th');
-  if (th0) th0.innerHTML = adm ? '<input type="checkbox" class="rep-chk" id="rep-chk-all" onchange="toggleAllReports(this.checked)" aria-label="เลือกทั้งหมด">#' : '#';
+  if (th0) th0.innerHTML = adm ? '<input type="checkbox" class="rep-chk" id="rep-chk-all" onchange="toggleAllReports(this.checked)" aria-label="เลือกทั้งหมด">หน่วยงาน' : 'หน่วยงาน';
   tbody.innerHTML = reports.map(function(r, i) {
+    var dist = String(r.district || '').replace(/^(อ\.|อำเภอ)\s*/, '');
     return '<tr>' +
-      '<td>' + (adm ? '<input type="checkbox" class="rep-chk" value="' + escapeHtml(r.id) + '" data-name="' + escapeHtml(r.school_name || '') + '"' +
-        (APP.repSel && APP.repSel[r.id] ? ' checked' : '') + ' onchange="onReportCheck(this)" aria-label="เลือกรายงาน">' : '') + (i + 1) + '</td>' +
-      '<td><b>' + escapeHtml(r.school_name) + '</b>' + placeChip(r) +
+      '<td data-label="หน่วยงาน" class="c-unit">' + (adm ? '<input type="checkbox" class="rep-chk" value="' + escapeHtml(r.id) + '" data-name="' + escapeHtml(r.school_name || '') + '"' +
+        (APP.repSel && APP.repSel[r.id] ? ' checked' : '') + ' onchange="onReportCheck(this)" aria-label="เลือกรายงาน">' : '') +
+        '<b>' + escapeHtml(r.school_name) + '</b>' + placeChip(r) +
         (placeTypeOf(r) === 'โรงเรียน' && r.affiliation ? '<span class="aff-tag">' + escapeHtml(r.affiliation) + '</span>' : '') + '</td>' +
-      '<td>' + escapeHtml(r.province) + '</td>' +
-      '<td>' + escapeHtml(r.district) + '</td>' +
-      '<td>' + formatDate(r.report_date) + '</td>' +
-      '<td>' + num(r.water_level_cm) + ' ซม.</td>' +
-      '<td>' + formatNumber(r.affected_students) + '</td>' +
-      '<td>' + teachChip(r.teaching_status) + '</td>' +
-      '<td>' + statusBadge(r.status) + '</td>' +
-      '<td class="actions">' +
+      '<td data-label="จังหวัด / อำเภอ">' + escapeHtml(r.province) + (dist ? ' / อ.' + escapeHtml(dist) : '') + '</td>' +
+      '<td data-label="วันที่">' + formatDate(r.report_date) + '</td>' +
+      '<td data-label="ระดับน้ำ">' + num(r.water_level_cm) + ' ซม.</td>' +
+      '<td data-label="ผู้ได้รับผลกระทบ">' + formatNumber(r.affected_students) + '</td>' +
+      '<td data-label="การเรียนการสอน / ศาสนกิจ">' + teachChip(r.teaching_status) + '</td>' +
+      '<td data-label="สถานะ">' + statusBadge(r.status) + '</td>' +
+      '<td data-label="เมนูจัดการ" class="actions">' +
         '<button type="button" class="kebab-btn" aria-haspopup="menu" aria-expanded="false" aria-label="จัดการรายงาน ' + escapeHtml(r.school_name || '') + '"' +
         ' title="จัดการรายงาน" data-id="' + escapeHtml(r.id) + '" onclick="openReportMenu(this, event)"><i class="fas fa-ellipsis-vertical"></i></button>' +
       '</td></tr>';
@@ -4164,6 +4192,7 @@ function ensureSchoolDatalist() {
   var n = $('#rf-school-name'), c = $('#rf-school-code');
   if (n) { n.setAttribute('list', 'rf-school-list'); n.onchange = onSchoolNameChange; }
   if (c) { c.setAttribute('list', 'rf-school-code-list'); c.oninput = onSchoolCodeInput; }
+  if (n) n.oninput = refreshUnitStatus;
   var lat = $('#rf-lat'), lng = $('#rf-lng');
   if (lat) { lat.oninput = onLatInput; lat.onchange = updateMapLink; }
   if (lng) { lng.onchange = updateMapLink; }
@@ -4210,6 +4239,7 @@ function applySchoolToForm(s) {
 }
 
 function onSchoolCodeInput() {
+  refreshUnitStatus();
   var hint = $('#rf-school-code-hint');
   if (hint) hint.dataset.touched = '1';
   var code = normCode(this.value);
@@ -4225,6 +4255,73 @@ function onSchoolCodeInput() {
 function onSchoolNameChange() {
   var s = findSchoolByName(this.value, ($('#rf-province') || {}).value, ($('#rf-district') || {}).value);
   if (s) applySchoolToForm(s);
+  refreshUnitStatus();
+}
+
+// ---------- ตรวจสอบหน่วยงาน (รหัส/ชื่อซ้ำ) ----------
+var _unitSeq = 0;
+function unitStatusBox(cls, icon, html, btn) {
+  var el = $('#rf-unit-status'); if (!el) return;
+  el.className = 'unit-status show';
+  el.innerHTML = '<div class="us ' + cls + '"><i class="fas ' + icon + '"></i><span>' + html + '</span>' +
+    (btn ? '<button type="button" class="us-btn" onclick="openUnitDialog(\'' + btn.mode + '\')">' + btn.label + '</button>' : '') + '</div>';
+}
+function currentUnit() {
+  var code = normCode(($('#rf-school-code') || {}).value);
+  var name = (($('#rf-school-name') || {}).value || '').trim();
+  var prov = ($('#rf-province') || {}).value, dist = ($('#rf-district') || {}).value;
+  return { code: code, name: name, s: findSchoolByCode(code) || findSchoolByName(name, prov, dist) };
+}
+var refreshUnitStatus = debounce(function() {
+  var el = $('#rf-unit-status'); if (!el) return;
+  var u = currentUnit(), seq = ++_unitSeq;
+  if (!u.code && !u.name) { el.className = 'unit-status'; el.innerHTML = ''; return; }
+  var canEdit = !APP.isPublic && APP.user;
+  if (u.s) {   // พบในทะเบียน
+    unitStatusBox('ok', 'fa-circle-check', '<b>พบในทะเบียน</b> · ' + escapeHtml(u.s.name) + (normCode(u.s.school_code) ? ' · รหัส ' + escapeHtml(normCode(u.s.school_code)) : ''),
+      canEdit ? { mode: 'edit', label: '✏️ แก้ไขทะเบียน' } : null);
+    return;
+  }
+  if (APP.isPublic) { unitStatusBox('warn', 'fa-circle-info', 'ไม่พบในทะเบียน — ตรวจสอบชื่อ/รหัสอีกครั้ง (ผู้รายงานทั่วไปเพิ่มหน่วยงานใหม่ไม่ได้)'); return; }
+  unitStatusBox('warn', 'fa-spinner fa-spin', 'กำลังตรวจสอบรหัส/ชื่อซ้ำ...');
+  callServer('checkUnit', { place_type: getPlaceType(), school_code: u.code, name: u.name, district: ($('#rf-district') || {}).value || '' }).then(function(r) {
+    if (seq !== _unitSeq) return;
+    if (r.code && r.code.taken) { unitStatusBox('bad', 'fa-circle-xmark', 'รหัส <b>' + escapeHtml(u.code) + '</b> ถูกใช้แล้วโดย ' + escapeHtml(r.code.by.name) + ' — เปลี่ยนรหัส หรือเว้นว่างให้ระบบสร้างให้'); return; }
+    if (r.name && r.name.taken) { unitStatusBox('bad', 'fa-circle-xmark', 'ชื่อนี้มีในทะเบียนแล้ว (' + escapeHtml(r.name.by.name) + (r.name.by.school_code ? ' · ' + escapeHtml(r.name.by.school_code) : '') + ') — เลือกจากรายการ'); return; }
+    var codeTxt = u.code || r.nextCode;
+    unitStatusBox('ok', 'fa-circle-check', '<b>ใช้งานได้</b> — ไม่พบ' + (u.code ? 'รหัสหรือ' : '') + 'ชื่อซ้ำ · จะเพิ่มเป็นหน่วยงานใหม่ รหัส <b>' + escapeHtml(codeTxt) + '</b>' + (u.code ? '' : ' (สร้างอัตโนมัติ)'),
+      { mode: 'add', label: '➕ เพิ่มเข้าทะเบียนเลย' });
+  }).catch(function() { if (seq === _unitSeq) unitStatusBox('warn', 'fa-circle-info', 'ตรวจสอบไม่ได้ในขณะนี้ — ระบบจะตรวจอีกครั้งตอนบันทึก'); });
+}, 450);
+
+// เพิ่ม/แก้ไขหน่วยงานในทะเบียน (ต้องล็อกอิน) — ระบบตรวจรหัส/ชื่อซ้ำฝั่งเซิร์ฟเวอร์อีกชั้น
+function openUnitDialog(mode) {
+  var u = currentUnit(), cur = mode === 'edit' ? u.s : null;
+  var dist = ($('#rf-district') || {}).value || (cur && cur.district) || '';
+  Swal.fire({
+    title: mode === 'edit' ? 'แก้ไขข้อมูลหน่วยงาน' : 'เพิ่มหน่วยงานใหม่',
+    html: '<div style="text-align:left"><label>ชื่อหน่วยงาน *</label><input id="ud-name" class="swal2-input" style="margin:4px 0 10px;width:100%" value="' + escapeHtml(cur ? cur.name : u.name) + '">' +
+      '<label>รหัสหน่วยงาน (เว้นว่าง = สร้างให้อัตโนมัติ)</label><input id="ud-code" class="swal2-input" style="margin:4px 0 10px;width:100%" maxlength="20" value="' + escapeHtml(cur ? normCode(cur.school_code) : u.code) + '">' +
+      '<label>อำเภอ</label><input id="ud-dist" class="swal2-input" style="margin:4px 0 0;width:100%" value="' + escapeHtml(dist) + '"></div>',
+    showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', focusConfirm: false,
+    showLoaderOnConfirm: true,
+    preConfirm: function() {
+      var data = { id: cur ? cur.id : '', place_type: getPlaceType(), name: $('#ud-name').value.trim(), school_code: normCode($('#ud-code').value),
+        district: $('#ud-dist').value.trim(), province: ($('#rf-province') || {}).value || '' };
+      if (!data.name) { Swal.showValidationMessage('กรุณาระบุชื่อหน่วยงาน'); return false; }
+      return callServer('saveUnit', data).then(function(r) {
+        if (!r || !r.success) { Swal.showValidationMessage((r && r.message) || 'บันทึกไม่สำเร็จ'); return false; }
+        return r.unit;
+      }).catch(function(e) { Swal.showValidationMessage(e.message || 'บันทึกไม่สำเร็จ'); return false; });
+    }
+  }).then(function(res) {
+    if (!res.isConfirmed || !res.value) return;
+    var unit = res.value; unit.place_type = unit.place_type || getPlaceType();
+    APP.schools = (APP.schools || []).filter(function(x) { return String(x.id) !== String(unit.id); }).concat([unit]);
+    ensureSchoolDatalist();
+    applySchoolToForm(unit);
+    refreshUnitStatus();
+  });
 }
 
 // ---------- พิกัด ----------
@@ -4621,7 +4718,7 @@ function submitReport() {
     lat: (($('#rf-lat') || {}).value || '').trim(),
     lng: (($('#rf-lng') || {}).value || '').trim()
   };
-  if (PLACE_UI[data.place_type].religious) { data.school_code = ''; }   // วัด/มัสยิดไม่มีรหัส แต่กรอกพิกัดได้
+  if (false) { data.school_code = ''; }   // วัด/มัสยิดไม่มีรหัส แต่กรอกพิกัดได้
 
   if (!data.province || !data.report_date) {
     toast('warning', 'กรุณากรอกจังหวัดและวันที่รายงาน');

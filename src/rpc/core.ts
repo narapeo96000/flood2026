@@ -29,6 +29,8 @@ export interface Ctx {
   waitUntil: (p: Promise<unknown>) => void;
   /** token จาก cookie (ใช้ร่วมกับหน้าเจ้าหน้าที่) และตัวตั้ง cookie — มีเฉพาะเมื่อเรียกผ่าน HTTP */
   cookieToken?: string;
+  /** ผู้เรียกที่ยืนยันตัวตนแล้ว (ใช้บันทึก usage_log) */
+  actor?: { userId: string; username: string; role: string };
   setCookie?: (token: string | null) => void;
 }
 
@@ -225,6 +227,7 @@ export async function validateSession(ctx: Ctx, token: unknown): Promise<S | nul
 export async function requireAuth(ctx: Ctx, token: unknown) {
   const s = await validateSession(ctx, token);
   if (!s) throw fail('SESSION_EXPIRED');
+  ctx.actor = { userId: s.userId, username: s.username, role: s.role };
   return s;
 }
 export async function requireRole(ctx: Ctx, token: unknown, roles: string[]) {

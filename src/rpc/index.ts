@@ -9,6 +9,7 @@ import { type Ctx, RpcError } from './core';
 import * as users from './users';
 import * as reports from './reports';
 import * as dash from './dash';
+import { logUsage, summarizeArgs } from '../lib/usage';
 
 type Fn = (ctx: Ctx, ...args: any[]) => Promise<unknown>;
 
@@ -18,7 +19,7 @@ const FUNCTIONS: Record<string, Fn> = {
   changePassword: users.changePassword, getUsers: users.getUsers, addUser: users.addUser, updateUser: users.updateUser,
   deleteUser: users.deleteUser,
   // ทะเบียน
-  getSchools: users.getSchools, addSchool: users.addSchool, updateSchool: users.updateSchool, deleteSchool: users.deleteSchool,
+  getSchools: users.getSchools, checkUnit: users.checkUnit, saveUnit: users.saveUnit, addSchool: users.addSchool, updateSchool: users.updateSchool, deleteSchool: users.deleteSchool,
   getProvinces: users.getProvinces, addProvince: users.addProvince, updateProvince: users.updateProvince,
   deleteProvince: users.deleteProvince, getDistricts: users.getDistricts, addDistrict: users.addDistrict,
   updateDistrict: users.updateDistrict, deleteDistrict: users.deleteDistrict, getAffiliations: users.getAffiliations,
@@ -60,8 +61,11 @@ rpc.post('/:fn', async (c) => {
   };
   try {
     const result = await fn(ctx, ...args);
+    const okRes = !(result && typeof result === 'object' && (result as any).success === false);
+    ctx.waitUntil(logUsage(ctx.db, { actor: ctx.actor, action: name, detail: summarizeArgs(name, args), ok: okRes, ip: ctx.ip, ua: c.req.header('user-agent') || '' }));
     return c.json({ ok: true, result: result === undefined ? null : result });
   } catch (e) {
+    ctx.waitUntil(logUsage(ctx.db, { actor: ctx.actor, action: name, detail: summarizeArgs(name, args), ok: false, ip: ctx.ip, ua: c.req.header('user-agent') || '' }));
     if (e instanceof RpcError) return c.json({ ok: false, error: e.message });
     // ข้อความที่ตั้งใจแสดงให้ผู้ใช้ (ภาษาไทย) ส่งต่อได้ ที่เหลือซ่อนรายละเอียด
     const msg = (e as Error)?.message || '';

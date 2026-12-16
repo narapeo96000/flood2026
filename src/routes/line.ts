@@ -7,6 +7,7 @@ import type { AppEnv } from '../types';
 import { audit, createSession, readSession } from '../lib/auth';
 import { b64url, clientIp, enc, fromB64url, randomToken, safeEqual, sha256Hex } from '../lib/util';
 import { addNotification, rateTake } from '../rpc/core';
+import { logUsage } from '../lib/usage';
 
 const line = new Hono<AppEnv>();
 
@@ -116,7 +117,8 @@ line.get('/callback', async (c) => {
     if (u.status === 'pending') return back(c, '/register.html?status=pending');
     if (u.status !== 'active') return back(c, '/register.html?status=suspended');
     await createSession(c, u);
-    await audit(db, u.id, 'login_line', u.id);
+    await audit(db, u.id, 'login_line', u.id, { line_user_id: sub });
+    c.executionCtx.waitUntil(logUsage(db, { actor: { userId: u.id, username: u.username, role: u.role }, action: 'login_line', lineId: sub, via: 'line', ip: clientIp(c.req.raw), ua: c.req.header('user-agent') || '' }));
     return back(c, st.next === '/admin.html' ? '/admin.html' : '/report');
   }
   // ยังไม่มีบัญชี → ไปหน้าลงทะเบียน (จำตัวตน LINE ไว้ 30 นาที)

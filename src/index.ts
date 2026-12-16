@@ -131,6 +131,7 @@ export default {
             env.DB.prepare("DELETE FROM cache WHERE expires_at IS NOT NULL AND expires_at < strftime('%Y-%m-%dT%H:%M:%fZ','now')"),
             env.DB.prepare('DELETE FROM sessions WHERE expires_at < ? OR last_seen + idle_sec * 1000 < ?').bind(now, now),
             env.DB.prepare('DELETE FROM counters WHERE expires_at < ?').bind(now),
+            env.DB.prepare("DELETE FROM usage_log WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-180 days')"),
           ]);
           await processPushJobs(env);
         })

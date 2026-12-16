@@ -6,6 +6,8 @@ import {
   statusValuesFor, str, toNum, todayTH, validDate, ymd,
 } from './core';
 
+import { findDuplicateName, nextUnitCode } from '../lib/unitcode';
+
 const MAX_IMAGES_PER_REPORT = 20;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
@@ -93,6 +95,29 @@ async function applySchool(ctx: Ctx, v: Record<string, any>) {
   return sc;
 }
 
+/** หน่วยงานที่กรอกในรายงานแต่ไม่อยู่ในทะเบียน: ผูกกับชื่อเดียวกันในอำเภอเดียวกัน ถ้าไม่มีให้สร้างใหม่ + รหัสอัตโนมัติ */
+async function ensureUnit(ctx: Ctx, s: S, v: Record<string, any>) {
+  const pt = placeTypeOf(v);
+  const name = str(v.school_name, 200);
+  const dup = await findDuplicateName(ctx.db, pt, name, str(v.district, 100));
+  if (dup) {
+    const sc = await ctx.db.prepare('SELECT * FROM schools WHERE id = ?').bind(dup.id).first<any>();
+    if (sc) { v.school_id = String(sc.id); v.school_code = normSchoolCode(sc.school_code) || v.school_code || ''; }
+    return;
+  }
+  let code = normSchoolCode(v.school_code);
+  if (code && (await ctx.db.prepare('SELECT 1 FROM schools WHERE school_code = ?').bind(code).first())) code = '';   // รหัสที่พิมพ์มาซ้ำกับหน่วยงานอื่น
+  if (!code) code = await nextUnitCode(ctx.db, pt);
+  const id = crypto.randomUUID();
+  const lat = typeof v.lat === 'number' ? v.lat : null, lng = typeof v.lng === 'number' ? v.lng : null;
+  await ctx.db
+    .prepare('INSERT INTO schools (id, name, school_code, place_type, province, district, lat, lng, source, created_by, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)')
+    .bind(id, name, code, pt, str(v.province, 100) || ctx.env.DEFAULT_PROVINCE, str(v.district, 100) || null, lat, lng, 'report', s.userId)
+    .run();
+  v.school_id = id;
+  v.school_code = code;
+}
+
 const nul = (v: unknown) => (v === '' || v === undefined ? null : v);
 
 /* ---------------- อ่านรายงาน ---------------- */
@@ -153,6 +178,7 @@ export async function createReport(ctx: Ctx, token: unknown, data: any) {
   if (clean.error) return { success: false, message: clean.error };
   const v = clean.values;
   await applySchool(ctx, v);
+  if (!v.school_id && !isPublic && norm(v.school_name)) await ensureUnit(ctx, s, v);   // ไม่พบในทะเบียน → เพิ่มให้ พร้อมรหัสอัตโนมัติ
   if (v.teaching_status && !statusValuesFor(v).includes(v.teaching_status)) {
     return { success: false, message: 'สถานะไม่ถูกต้องสำหรับ' + placeTypeOf(v) + ' (เลือกได้: ' + statusValuesFor(v).join(' / ') + ')' };
   }

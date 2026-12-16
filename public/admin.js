@@ -384,19 +384,35 @@ async function loadOverview() {
 }
 
 /* ---------- การ์ดเกี่ยวกับระบบ ---------- */
+// ช่องข้อความใช้ CKEditor 5 (ถ้าโหลดไม่ได้จะใช้ textarea ธรรมดา)
+const RICH = {};
+const RICH_PENDING = {};
+function setRich(name, html) {
+  if (RICH[name]) { RICH[name].setData(html); return; }
+  const ta = $('#about-form').elements[name];
+  if (!window.ClassicEditor) { ta.value = html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''); return; }
+  if (RICH_PENDING[name]) { RICH_PENDING[name] = html; return; }
+  RICH_PENDING[name] = html;
+  ClassicEditor.create(ta, {
+    language: 'th',
+    toolbar: ['bold', 'italic', 'underline', '|', 'link', '|', 'bulletedList', 'numberedList', '|', 'undo', 'redo'],
+    link: { addTargetToExternalLinks: true },
+  }).then((ed) => { RICH[name] = ed; ed.setData(RICH_PENDING[name]); }).catch(() => { ta.value = RICH_PENDING[name]; });
+}
 async function fillAbout(raw) {
   let a = null;
   try { a = raw ? JSON.parse(raw) : null; } catch {}
   if (!a) { try { a = (await fetch('/api/config').then((r) => r.json())).about; } catch {} }
   if (!a) return;
   const f = $('#about-form');
-  for (const k of ['org', 'contact_text', 'contact_label', 'contact_url', 'support_text', 'support_label', 'support_url', 'source_url']) f.elements[k].value = a[k] || '';
+  for (const k of ['contact_text', 'support_text']) setRich(k, a[k] || '');
+  for (const k of ['org', 'contact_text', 'contact_label', 'contact_url', 'support_text', 'support_label', 'support_url', 'source_url']) if (!RICH[k]) f.elements[k].value = a[k] || '';
   f.elements.support_on.checked = a.support_on !== false;
 }
 async function saveAbout(e) {
   e.preventDefault();
   const f = e.target, body = {};
-  for (const k of ['org', 'contact_text', 'contact_label', 'contact_url', 'support_text', 'support_label', 'support_url', 'source_url']) body[k] = f.elements[k].value;
+  for (const k of ['org', 'contact_text', 'contact_label', 'contact_url', 'support_text', 'support_label', 'support_url', 'source_url']) body[k] = RICH[k] ? RICH[k].getData() : f.elements[k].value;
   body.support_on = f.elements.support_on.checked;
   try {
     const r = await api('/admin/settings/about', { method: 'PUT', body });
