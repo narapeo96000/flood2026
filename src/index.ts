@@ -8,6 +8,7 @@ import { adminRoutes, authRoutes } from './routes/admin';
 import rpc, { imageRoute } from './rpc';
 import line from './routes/line';
 import schoolsAdmin from './routes/schools';
+import { surveyAdmin, surveyPublic } from './routes/survey';
 import { syncExport } from './rpc/dash';
 import { sniff } from './rpc/reports';
 import { safeEqual } from './lib/util';
@@ -54,6 +55,8 @@ app.get('/api/health', async (c) => {
 });
 
 app.route('/api', pub);
+app.route('/api/survey', surveyPublic);
+app.route('/api/admin/survey', surveyAdmin);
 app.route('/api/auth/line', line);
 app.route('/api/admin/schools', schoolsAdmin);
 app.route('/api/auth', authRoutes);

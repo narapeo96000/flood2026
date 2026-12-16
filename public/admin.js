@@ -55,6 +55,7 @@ function showTab(name) {
   if (name === 'shelters') loadShelters();
   if (name === 'regs') loadRegs();
   if (name === 'schools') loadSchools();
+  if (name === 'survey') loadSurvey();
   if (name === 'system') loadOverview();
 }
 function applyRoles() {
@@ -381,6 +382,22 @@ async function loadOverview() {
     $('#overview').textContent = e.message;
   }
   renderStaffPush();
+}
+
+/* ---------- แบบประเมินความพึงพอใจ ---------- */
+async function loadSurvey() {
+  const [s, d] = await Promise.all([fetch('/api/survey/summary').then((r) => r.json()), api('/admin/survey?limit=300')]);
+  const f2 = (v) => (v == null ? '-' : Number(v).toFixed(2));
+  $('#survey-sum').innerHTML = s.n
+    ? `<p><b style="font-size:1.6rem">${f2(s.overall)}</b> / 5 · ผู้ประเมิน ${s.n} คน (30 วันล่าสุด ${s.last30}) · มีข้อเสนอแนะ ${s.comments} ราย</p>` +
+      '<table><tr><th>ด้าน</th><th>เฉลี่ย</th></tr>' + s.items.map((i) => `<tr><td>${esc(i.text)}</td><td>${f2(i.avg)}</td></tr>`).join('') + '</table>' +
+      '<p>คะแนนโดยรวม: ' + [5, 4, 3, 2, 1].map((k) => `${k}★ = ${s.distribution[k] || 0}`).join(' · ') + '</p>' +
+      '<p>กลุ่มผู้ตอบ: ' + s.groups.map((g) => `${esc(g.group)} ${g.n} (เฉลี่ย ${f2(g.avg)})`).join(' · ') + '</p>'
+    : 'ยังไม่มีผู้ประเมิน';
+  $('#survey-list').innerHTML = d.rows.length ? d.rows.map((r) => `<div class="card" style="margin:8px 0">
+    <div class="meta">${esc(thTime(r.at))} · ${esc(r.grp || 'ไม่ระบุกลุ่ม')} · โดยรวม ${r.overall}★ · ด้าน ${[r.q1, r.q2, r.q3, r.q4, r.q5].map((x) => x ?? '-').join('/')}` +
+    `${r.username ? ' · ผู้ตอบ: ' + esc(r.fullname || r.username) : ''}${r.line_user_id ? ' · LINE ' + esc(r.line_user_id) : ''}</div>` +
+    `${r.comment ? `<p>${esc(r.comment)}</p>` : '<p class="muted">(ไม่มีข้อเสนอแนะ)</p>'}</div>`).join('') : '<p class="muted">ยังไม่มีข้อมูล</p>';
 }
 
 /* ---------- การ์ดเกี่ยวกับระบบ ---------- */

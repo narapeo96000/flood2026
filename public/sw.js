@@ -1,14 +1,14 @@
 /* NARAPEO FLOOD CARE — service worker: ออฟไลน์ + Web Push + ส่ง SOS ที่ค้าง */
 importScripts('/queue.js');
 
-const VERSION = 'fc-v60';
+const VERSION = 'fc-v61';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data-v1';
 const TILES = 'tiles-v1';
 const MAX_TILES = 400;
 
 const PRECACHE = [
-  '/', '/index.html', '/manual.html', '/app.css', '/app.js', '/queue.js', '/manifest.webmanifest',
+  '/', '/index.html', '/manual.html', '/survey.html', '/survey.js', '/app.css', '/app.js', '/queue.js', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png', '/icons/badge-96.png', '/icons/logo.png', '/login-helper.js', '/icons/flood-severe.svg', '/icons/flood-risk.svg', '/icons/flood-normal.svg', '/icons/water-high.svg', '/icons/water-watch.svg', '/icons/water-normal.svg', '/icons/water-overflow.svg', '/icons/favicon-48.png',
   '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',
   '/vendor/leaflet/images/marker-icon.png', '/vendor/leaflet/images/marker-shadow.png', '/vendor/leaflet/images/layers.png',

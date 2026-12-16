@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b4f8a">
+<title>แบบประเมินความพึงพอใจ · NARAPEO FLOOD CARE</title>
+<link rel="icon" href="/icons/favicon-48.png" type="image/png" sizes="48x48">
+<style>
+  :root { --ink: #1a2433; --muted: #5b6b7f; --line: #dde4ec; --brand: #0b4f8a; --bg: #f4f7fb; --card: #fff; --star: #f5a623; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", Tahoma, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--brand); color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 2; }
+  header img { width: 36px; height: 36px; border-radius: 9px; }
+  header h1 { font-size: 1.05rem; margin: 0; line-height: 1.3; }
+  header a { margin-left: auto; color: #fff; text-decoration: none; border: 1px solid rgba(255,255,255,.6); border-radius: 10px; padding: 6px 12px; font-size: .9rem; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 16px 48px; }
+  section { background: var(--card); border-radius: 14px; padding: 6px 18px 16px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  h2 { font-size: 1.15rem; color: var(--brand); margin: 14px 0 8px; }
+  .muted { color: var(--muted); font-size: .88rem; }
+  .big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .big b { font-size: 2.4rem; color: var(--brand); line-height: 1; }
+  .stars-ro { color: var(--star); letter-spacing: 2px; font-size: 1.2rem; }
+  .bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 44px; gap: 10px; align-items: center; margin: 7px 0; font-size: .93rem; }
+  .bar { background: #e8eef5; border-radius: 99px; height: 10px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--brand); border-radius: 99px; }
+  .bar-row .v { text-align: right; font-weight: 600; }
+  .dist-row { grid-template-columns: 46px 1fr 40px; }
+  fieldset { border: 0; padding: 0; margin: 14px 0; }
+  legend, .q-label { font-weight: 600; padding: 0; margin-bottom: 4px; }
+  .stars { display: inline-flex; flex-direction: row-reverse; gap: 2px; }
+  .stars input { position: absolute; opacity: 0; pointer-events: none; }
+  .stars label { font-size: 2rem; line-height: 1; color: #c9d3df; cursor: pointer; padding: 0 2px; }
+  .stars label:hover, .stars label:hover ~ label, .stars input:checked ~ label { color: var(--star); }
+  .stars input:focus-visible + label { outline: 2px solid var(--brand); border-radius: 6px; }
+  select, textarea { width: 100%; font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+  textarea { min-height: 110px; resize: vertical; }
+  button.go { background: var(--brand); color: #fff; border: 0; border-radius: 12px; padding: 11px 22px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.go:disabled { opacity: .6; }
+  #msg { margin-top: 10px; font-weight: 600; }
+  #msg.ok { color: #16803c; } #msg.err { color: #c62828; }
+  .hp { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/icons/icon-192.png" alt="">
+  <h1>แบบประเมินความพึงพอใจ<br><small>NARAPEO FLOOD CARE</small></h1>
+  <a href="/">← กลับหน้าแรก</a>
+</header>
+<main>
+  <section id="sum">
+    <h2>สรุปผลการประเมินภาพรวม</h2>
+    <p class="muted" id="sum-empty">กำลังโหลด...</p>
+    <div id="sum-body" hidden>
+      <div class="big"><b id="s-overall">-</b><span class="stars-ro" id="s-stars"></span><span class="muted" id="s-n"></span></div>
+      <h3 style="font-size:1rem;margin:14px 0 4px">คะแนนรายด้าน (เต็ม 5)</h3>
+      <div id="s-items"></div>
+      <h3 style="font-size:1rem;margin:14px 0 4px">การกระจายคะแนนความพึงพอใจโดยรวม</h3>
+      <div id="s-dist"></div>
+      <h3 style="font-size:1rem;margin:14px 0 4px">กลุ่มผู้ตอบ</h3>
+      <div id="s-groups" class="muted"></div>
+      <p class="muted" style="margin-top:10px">ข้อเสนอแนะรายบุคคลและผลละเอียดดูได้เฉพาะผู้ดูแลระบบ</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>ร่วมประเมินและให้ข้อเสนอแนะ</h2>
+    <p class="muted">ใช้เวลาไม่ถึง 2 นาที ข้อมูลใช้พัฒนาระบบเท่านั้น ไม่ต้องระบุชื่อ</p>
+    <form id="f" novalidate>
+      <fieldset><label class="q-label" for="grp">ท่านเป็น</label>
+        <select id="grp" name="grp"><option value="">— เลือก (ไม่บังคับ) —</option></select></fieldset>
+      <div id="qs"></div>
+      <fieldset><legend>ความพึงพอใจโดยรวมต่อระบบ *</legend><div class="stars" data-name="overall"></div></fieldset>
+      <fieldset><label class="q-label" for="comment">ข้อเสนอแนะ / ปัญหาที่พบ</label>
+        <textarea id="comment" name="comment" maxlength="1000" placeholder="เช่น อยากให้เพิ่มฟังก์ชัน ... / พบปัญหา ... บนมือถือรุ่น ..."></textarea></fieldset>
+      <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="go" type="submit" id="send">ส่งแบบประเมิน</button>
+      <div id="msg" role="status"></div>
+    </form>
+  </section>
+</main>
+<script src="/survey.js"></script>
+</body>
+</html>

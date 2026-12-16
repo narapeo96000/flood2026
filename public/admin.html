@@ -45,6 +45,7 @@
       <button type="button" data-tab="shelters" data-role="admin">ศูนย์พักพิง</button>
       <button type="button" data-tab="schools" data-role="admin">สถานศึกษา</button>
       <button type="button" data-tab="regs" data-role="admin">คำขอลงทะเบียน <span id="reg-count" class="badge" hidden></span></button>
+      <button type="button" data-tab="survey" data-role="admin">แบบประเมิน</button>
       <button type="button" data-tab="system">ระบบ</button>
     </div>
 
@@ -188,6 +189,16 @@
     </section>
 
     <!-- ระบบ -->
+    <section id="tab-survey" class="tab" hidden>
+      <div class="card">
+        <h2>ผลการประเมินความพึงพอใจ (ละเอียด)</h2>
+        <p class="muted">สรุปภาพรวมเปิดให้ทุกคนดูได้ที่ <a href="/survey.html" target="_blank" rel="noopener">/survey.html</a> · ข้อเสนอแนะรายบุคคลและผู้ตอบเห็นเฉพาะที่นี่</p>
+        <div id="survey-sum" class="muted">กำลังโหลด...</div>
+        <p><a class="btn small ghost" href="/api/admin/survey?format=csv">⬇ ส่งออก CSV</a></p>
+      </div>
+      <div class="card"><h2>ความเห็นและข้อเสนอแนะ</h2><div id="survey-list"></div></div>
+    </section>
+
     <section id="tab-system" class="tab" hidden>
       <div class="card">
         <h2>แจ้งเตือนถึงเครื่องนี้</h2>
