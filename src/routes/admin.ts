@@ -82,10 +82,10 @@ adminRoutes.get('/usage-log', ADMIN_ONLY, async (c) => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.to || '')) { w.push('at < date(?, \'+1 day\')'); p.push(q.to); }
   const limit = Math.min(Math.max(Number(q.limit) || 200, 1), q.format === 'csv' ? 20000 : 1000);
   const { results } = await c.env.DB
-    .prepare(`SELECT at, user_id, username, role, line_user_id, auth_via, action, detail, ok, ip, ua FROM usage_log ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY id DESC LIMIT ${limit}`)
+    .prepare(`SELECT at, user_id, username, role, line_user_id, line_name, auth_via, action, detail, ok, ip, ua FROM usage_log ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY id DESC LIMIT ${limit}`)
     .bind(...p).all<any>();
   if (q.format === 'csv') {
-    const cols = ['at', 'username', 'role', 'line_user_id', 'auth_via', 'action', 'detail', 'ok', 'ip', 'ua'];
+    const cols = ['at', 'username', 'role', 'line_user_id', 'line_name', 'auth_via', 'action', 'detail', 'ok', 'ip', 'ua'];
     const esc = (v: unknown) => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
     const body = '\uFEFF' + [cols.join(','), ...results.map((r) => cols.map((k) => esc(r[k])).join(','))].join('\r\n');
     return new Response(body, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="usage-log.csv"', 'Cache-Control': 'no-store' } });

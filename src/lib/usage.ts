@@ -27,11 +27,11 @@ export async function logUsage(
   try {
     await db
       .prepare(
-        `INSERT INTO usage_log (user_id, username, role, line_user_id, auth_via, action, detail, ok, ip, ua)
-         VALUES (?, ?, ?, COALESCE(?, (SELECT line_user_id FROM users WHERE id = ?)), ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO usage_log (user_id, username, role, line_user_id, line_name, auth_via, action, detail, ok, ip, ua)
+         VALUES (?, ?, ?, COALESCE(?, (SELECT line_user_id FROM users WHERE id = ?)), (SELECT line_name FROM users WHERE id = ?), ?, ?, ?, ?, ?, ?)`
       )
       .bind(
-        uid, a?.username || null, a?.role || null, e.lineId || null, uid,
+        uid, a?.username || null, a?.role || null, e.lineId || null, uid, uid,
         e.via || a?.via || (uid ? 'password' : 'public'), e.action.slice(0, 60), (e.detail || '').slice(0, 300) || null,
         e.ok === false ? 0 : 1, e.ip || null, (e.ua || '').slice(0, 200) || null
       )

@@ -108,7 +108,8 @@ line.get('/callback', async (c) => {
     const other = await db.prepare('SELECT id FROM users WHERE line_user_id = ? AND id <> ?').bind(sub, st.uid).first();
     if (other) return back(c, '/report?line=already_linked');
     await db.prepare('UPDATE users SET line_user_id = ?, line_name = ? WHERE id = ?').bind(sub, String(id.name || '').slice(0, 100), st.uid).run();
-    await audit(db, st.uid, 'line_link', st.uid);
+    await audit(db, st.uid, 'line_link', st.uid, { line_user_id: sub });
+    c.executionCtx.waitUntil(logUsage(db, { actor: { userId: st.uid, username: '', role: '' }, action: 'line_link', lineId: sub, via: 'line', ip: clientIp(c.req.raw), ua: c.req.header('user-agent') || '' }));
     return back(c, '/report?line=linked');
   }
 
