@@ -252,3 +252,4 @@ dialog h2 { margin-top: 0; }
 .manual-link > span:last-child { font-size: 1.6rem; color: var(--muted); }
 #page-report .map-tools { gap: 4px 8px; font-size: clamp(.66rem, 3.05vw, .9rem); }
 #page-report .map-tools input { margin: 0 3px 0 0; }
+.about-foot .admin-btn { display: inline-block; margin: 6px 0 0 4px; padding: 3px 10px; border: 1px solid var(--blue); border-radius: 99px; color: var(--blue); text-decoration: none; font-weight: 600; white-space: nowrap; }
