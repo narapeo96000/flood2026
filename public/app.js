@@ -461,12 +461,12 @@ function drawLayers() {
   }
   for (const s of state.water?.stations ?? []) {
     if (s.lat == null) continue;
-    // ระดับน้ำ 70–99% ของตลิ่ง = ไอคอนบ้าน-หยดน้ำสีน้ำเงิน · อื่น ๆ = จุดสีตามระดับ
-    const hi = s.pct != null && s.pct >= 70 && s.pct < 100;
-    (hi
+    // ≥100% ล้นตลิ่ง = ไอคอนน้ำล้นสีแดง · 70–99% = ไอคอนบ้าน-หยดน้ำสีน้ำเงิน · อื่น ๆ = จุดสีตามระดับ
+    const ico = s.pct == null || s.pct < 70 ? null : s.pct >= 100 ? 'water-overflow' : 'water-station';
+    (ico
       ? L.marker([s.lat, s.lng], {
-          icon: L.divIcon({ className: 'ws-pin', html: '<img src="/icons/water-station.svg" alt="" width="34" height="34">', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -15] }),
-          title: `${s.name || ''} · ${s.pct.toFixed(0)}% ของตลิ่ง`, zIndexOffset: 50,
+          icon: L.divIcon({ className: 'ws-pin', html: `<img src="/icons/${ico}.svg" alt="" width="34" height="34">`, iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -15] }),
+          title: `${s.name || ''} · ${s.pct.toFixed(0)}% ของตลิ่ง`, zIndexOffset: ico === 'water-overflow' ? 80 : 50,
         })
       : L.circleMarker([s.lat, s.lng], { radius: 9, color: '#fff', weight: 2, fillColor: pctColor(s.pct), fillOpacity: 1 }))
       .bindPopup(`<b>${esc(s.name)}</b><br>ต.${esc(s.subdistrict)} อ.${esc(s.district)}<br>${esc(s.river || '')}<br>
