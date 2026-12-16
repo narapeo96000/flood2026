@@ -4142,7 +4142,14 @@ function makeDatalist(id, html) {
 function ensureSchoolDatalist() {
   var pt = getPlaceType();
   var schools = (APP.schools || []).filter(function(s) { return placeTypeOf(s) === pt; });
-  makeDatalist('rf-school-list', schools.map(function(s) { return '<option value="' + escapeHtml(s.name) + '">'; }).join(''));
+  // รายการชื่อ: แสดงครบทุกแห่งของประเภทที่เลือก พร้อมอำเภอ/รหัส (ถ้ามี) ให้แยกชื่อซ้ำได้
+  makeDatalist('rf-school-list', schools.slice().sort(function(a, b) { return String(a.name).localeCompare(String(b.name), 'th'); }).map(function(s) {
+    var extra = [s.district ? 'อ.' + String(s.district).replace(/^(อ\.|อำเภอ)\s*/, '') : '', normCode(s.school_code)].filter(Boolean).join(' · ');
+    return '<option value="' + escapeHtml(s.name) + '">' + escapeHtml(extra) + '</option>';
+  }).join(''));
+  var withCode = schools.filter(function(s) { return normCode(s.school_code); }).length;
+  var hintEl = $('#rf-school-code-hint');
+  if (hintEl && !hintEl.dataset.touched) hintEl.textContent = 'ทะเบียน' + pt + ' ' + schools.length.toLocaleString('th-TH') + ' แห่ง (มีรหัส ' + withCode.toLocaleString('th-TH') + ' แห่ง) · ถ้าไม่พบรหัส ให้พิมพ์ค้นหาจากช่อง "ชื่อ" ด้านล่าง ระบบจะเติมที่ตั้งและพิกัดให้';
   makeDatalist('rf-school-code-list', schools.filter(function(s) { return normCode(s.school_code); }).map(function(s) {
     return '<option value="' + escapeHtml(normCode(s.school_code)) + '">' + escapeHtml(s.name + ' (' + (s.province || '-') + ')') + '</option>';
   }).join(''));
@@ -4160,12 +4167,18 @@ function findSchoolByCode(code) {
   return (APP.schools || []).filter(function(s) { return normCode(s.school_code) === code; })[0] || null;
 }
 
-function findSchoolByName(name, province) {
+function findSchoolByName(name, province, district) {
   var n = String(name || '').trim();
   if (!n) return null;
-  return (APP.schools || []).filter(function(s) {
+  var list = (APP.schools || []).filter(function(s) {
     return String(s.name || '').trim() === n && (!province || !s.province || s.province === province);
-  })[0] || null;
+  });
+  if (list.length > 1 && district) {   // ชื่อซ้ำกันหลายอำเภอ → เลือกอำเภอที่กรอกไว้
+    var d = String(district).replace(/^(อ\.|อำเภอ)\s*/, '').trim();
+    var m = list.filter(function(s) { return String(s.district || '').replace(/^(อ\.|อำเภอ)\s*/, '').trim() === d; });
+    if (m.length) return m[0];
+  }
+  return list[0] || null;
 }
 
 function findSchoolId(name, province, code) {
@@ -4190,6 +4203,7 @@ function applySchoolToForm(s) {
 
 function onSchoolCodeInput() {
   var hint = $('#rf-school-code-hint');
+  if (hint) hint.dataset.touched = '1';
   var code = normCode(this.value);
   var s = findSchoolByCode(code);
   if (s) {
@@ -4201,7 +4215,7 @@ function onSchoolCodeInput() {
 }
 
 function onSchoolNameChange() {
-  var s = findSchoolByName(this.value, ($('#rf-province') || {}).value);
+  var s = findSchoolByName(this.value, ($('#rf-province') || {}).value, ($('#rf-district') || {}).value);
   if (s) applySchoolToForm(s);
 }
 
@@ -4362,13 +4376,12 @@ function initReportForm() {
   // แสดงช่องชื่อผู้รายงานถ้าเป็น public
   var nameRow = $('#rf-reporter-name-row');
   if (nameRow) nameRow.style.display = APP.isPublic ? '' : 'none';
+  var hint0 = $('#rf-school-code-hint'); if (hint0) delete hint0.dataset.touched;
   ensureSchoolDatalist();
   var rd = $('#rf-report-date');
   if (rd && !APP.editingReport) rd.value = todayLocal();
   var rp = $('#rf-province');
   if (rp && !APP.editingReport && !rp.value) rp.value = DEFAULT_PROVINCE;
-  var hint = $('#rf-school-code-hint');
-  if (hint) hint.textContent = 'พิมพ์รหัสหรือเลือกจากรายการ ระบบจะเติมชื่อ จังหวัด อำเภอ และพิกัดให้';
   updateFloodDays();
   updateMapLink();
   setTimeout(rfPickerInit, 120);
