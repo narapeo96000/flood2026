@@ -4284,7 +4284,7 @@ var refreshUnitStatus = debounce(function() {
   }
   if (APP.isPublic) { unitStatusBox('warn', 'fa-circle-info', 'ไม่พบในทะเบียน — ตรวจสอบชื่อ/รหัสอีกครั้ง (ผู้รายงานทั่วไปเพิ่มหน่วยงานใหม่ไม่ได้)'); return; }
   unitStatusBox('warn', 'fa-spinner fa-spin', 'กำลังตรวจสอบรหัส/ชื่อซ้ำ...');
-  callServer('checkUnit', { place_type: getPlaceType(), school_code: u.code, name: u.name, district: ($('#rf-district') || {}).value || '' }).then(function(r) {
+  callServer('checkUnit', APP.token, { place_type: getPlaceType(), school_code: u.code, name: u.name, district: ($('#rf-district') || {}).value || '' }).then(function(r) {
     if (seq !== _unitSeq) return;
     if (r.code && r.code.taken) { unitStatusBox('bad', 'fa-circle-xmark', 'รหัส <b>' + escapeHtml(u.code) + '</b> ถูกใช้แล้วโดย ' + escapeHtml(r.code.by.name) + ' — เปลี่ยนรหัส หรือเว้นว่างให้ระบบสร้างให้'); return; }
     if (r.name && r.name.taken) { unitStatusBox('bad', 'fa-circle-xmark', 'ชื่อนี้มีในทะเบียนแล้ว (' + escapeHtml(r.name.by.name) + (r.name.by.school_code ? ' · ' + escapeHtml(r.name.by.school_code) : '') + ') — เลือกจากรายการ'); return; }
@@ -4309,7 +4309,7 @@ function openUnitDialog(mode) {
       var data = { id: cur ? cur.id : '', place_type: getPlaceType(), name: $('#ud-name').value.trim(), school_code: normCode($('#ud-code').value),
         district: $('#ud-dist').value.trim(), province: ($('#rf-province') || {}).value || '' };
       if (!data.name) { Swal.showValidationMessage('กรุณาระบุชื่อหน่วยงาน'); return false; }
-      return callServer('saveUnit', data).then(function(r) {
+      return callServer('saveUnit', APP.token, data).then(function(r) {
         if (!r || !r.success) { Swal.showValidationMessage((r && r.message) || 'บันทึกไม่สำเร็จ'); return false; }
         return r.unit;
       }).catch(function(e) { Swal.showValidationMessage(e.message || 'บันทึกไม่สำเร็จ'); return false; });
