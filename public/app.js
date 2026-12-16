@@ -189,7 +189,17 @@ function renderRain() {
 }
 
 /* ---------------- แผนที่ ---------------- */
-let map, waterLayer, rainLayer, floodLayer, meMarker;
+let map, waterLayer, rainLayer, floodLayer, meMarker, meCircle;
+
+/* หมุดรูปคน = ตำแหน่งปัจจุบันของผู้ใช้ */
+const PERSON_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="6" r="3.4" fill="#fff"/>' +
+  '<path d="M7.2 21v-6.2H5.8v-4.3c0-1.5 1.2-2.7 2.7-2.7h7c1.5 0 2.7 1.2 2.7 2.7v4.3h-1.4V21z" fill="#fff"/></svg>';
+function personIcon() {
+  return L.divIcon({ className: 'me-pin', html: '<span class="me-pulse"></span><span class="me-body">' + PERSON_SVG + '</span>', iconSize: [40, 48], iconAnchor: [20, 46], popupAnchor: [0, -42] });
+}
+function mePopup(acc) {
+  return '<b>📍 ตำแหน่งปัจจุบันของคุณ</b>' + (acc ? '<br><small>ความแม่นยำประมาณ ±' + Math.round(acc).toLocaleString('th-TH') + ' ม.</small>' : '');
+}
 
 function initMap() {
   if (map) { setTimeout(() => map.invalidateSize(), 50); return; }
@@ -205,13 +215,24 @@ function initMap() {
   $('#lyr-water').onchange = (e) => (e.target.checked ? waterLayer.addTo(map) : waterLayer.remove());
   $('#lyr-rain').onchange = (e) => (e.target.checked ? rainLayer.addTo(map) : rainLayer.remove());
   $('#locate').onclick = () => {
-    navigator.geolocation?.getCurrentPosition(
+    if (!navigator.geolocation) { alert('อุปกรณ์นี้ไม่รองรับการระบุตำแหน่ง'); return; }
+    const b = $('#locate'), label = b.textContent;
+    b.disabled = true; b.textContent = '📍 กำลังหา…';
+    navigator.geolocation.getCurrentPosition(
       (p) => {
-        const ll = [p.coords.latitude, p.coords.longitude];
-        meMarker ? meMarker.setLatLng(ll) : (meMarker = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1565c0', fillOpacity: 1 }).addTo(map).bindPopup('ตำแหน่งของฉัน'));
-        map.setView(ll, 12);
+        b.disabled = false; b.textContent = label;
+        const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
+        if (meMarker) meMarker.setLatLng(ll).setPopupContent(mePopup(acc));
+        else meMarker = L.marker(ll, { icon: personIcon(), zIndexOffset: 1000, title: 'ตำแหน่งปัจจุบันของคุณ', keyboard: true }).addTo(map).bindPopup(mePopup(acc));
+        if (acc && acc < 5000) {
+          if (meCircle) meCircle.setLatLng(ll).setRadius(acc);
+          else meCircle = L.circle(ll, { radius: acc, color: '#1565c0', weight: 1, fillColor: '#1565c0', fillOpacity: 0.1, interactive: false }).addTo(map);
+        }
+        map.setView(ll, 13);
+        meMarker.openPopup();
       },
-      () => alert('ไม่สามารถระบุตำแหน่งได้ กรุณาอนุญาตการเข้าถึงตำแหน่ง')
+      () => { b.disabled = false; b.textContent = label; alert('ไม่สามารถระบุตำแหน่งได้ กรุณาอนุญาตการเข้าถึงตำแหน่ง'); },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
     );
   };
   drawLayers();
@@ -338,7 +359,7 @@ function shelterNearMe() {
   navigator.geolocation.getCurrentPosition(
     (p) => {
       SH.me = [p.coords.latitude, p.coords.longitude];
-      L.circleMarker(SH.me, { radius: 8, color: '#fff', weight: 3, fillColor: '#1565c0', fillOpacity: 1 }).addTo(SH.layer).bindPopup('ตำแหน่งของฉัน');
+      L.marker(SH.me, { icon: personIcon(), zIndexOffset: 1000, title: 'ตำแหน่งปัจจุบันของคุณ' }).addTo(SH.layer).bindPopup(mePopup(p.coords.accuracy));
       b.disabled = false; b.textContent = '📍 เรียงตามระยะทาง';
       renderShelters();
     },
