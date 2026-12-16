@@ -751,7 +751,7 @@ function startClock() {
 }
 
 /* ---------------- เกี่ยวกับระบบ · ติดต่อ · สนับสนุน (หน้าตั้งค่า) ---------------- */
-const textHtml = (t) => (/<[a-z\/]/i.test(t || '') ? t : esc(t).replace(/\n/g, '<br>'));   // ฝั่งเซิร์ฟเวอร์ sanitize เป็น HTML แล้ว
+const textHtml = (t) => esc(t).replace(/\n/g, '<br>');
 function linkLabel(url, label, fallback) {
   if (label) return label;
   if (/^tel:/i.test(url)) return '📞 โทร ' + url.slice(4);

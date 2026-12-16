@@ -40,46 +40,15 @@ export function safeLink(v: unknown): string {
   }
 }
 
-const ALLOWED_TAGS = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'a', 'h2', 'h3', 'h4', 'blockquote']);
-const escText = (s: string) => s.replace(/&(?!(?:amp|lt|gt|quot|#\d+|nbsp);)/g, '&amp;').replace(/</g, '&lt;');
-
-/** ข้อความจาก CKEditor → HTML ที่ปลอดภัย (อนุญาตเฉพาะแท็กจัดรูปแบบพื้นฐาน, ลิงก์ผ่าน safeLink) ข้อความล้วนเดิมแปลงบรรทัดใหม่เป็น <br> */
-export function sanitizeRich(v: unknown, max: number): string {
-  let s = String(v ?? '').replace(/\r\n/g, '\n').trim();
-  if (!s) return '';
-  if (!/<[a-z!\/]/i.test(s)) {
-    return s.slice(0, max).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-  }
-  s = s.replace(/<(script|style|iframe|object|embed|svg|math)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
-  const out: string[] = [];
-  let last = 0;
-  const re = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(s))) {
-    out.push(escText(s.slice(last, m.index)));
-    last = re.lastIndex;
-    const tag = m[2].toLowerCase();
-    if (!ALLOWED_TAGS.has(tag)) continue;
-    if (m[1]) { if (tag !== 'br') out.push('</' + tag + '>'); continue; }
-    if (tag === 'a') {
-      const h = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[3]);
-      const href = h ? safeLink((h[1] ?? h[2] ?? '').replace(/&amp;/g, '&')) : '';
-      out.push(href ? '<a href="' + href.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer">' : '<a>');
-    } else out.push('<' + tag + '>');
-  }
-  out.push(escText(s.slice(last)));
-  return out.join('').slice(0, max);
-}
-
 export function sanitizeAbout(raw: any): About {
   const r = raw && typeof raw === 'object' ? raw : {};
   return {
     org: clip(r.org, 120) || ABOUT_DEFAULT.org,
-    contact_text: sanitizeRich(r.contact_text, 4000),
+    contact_text: clip(r.contact_text, 600),
     contact_label: clip(r.contact_label, 40),
     contact_url: safeLink(r.contact_url),
     support_on: r.support_on !== false && r.support_on !== 'false',
-    support_text: sanitizeRich(r.support_text, 4000),
+    support_text: clip(r.support_text, 800),
     support_label: clip(r.support_label, 40),
     support_url: safeLink(r.support_url),
     source_url: safeLink(r.source_url),
