@@ -1224,7 +1224,7 @@
     .rpt-table td.c-unit::before, .rpt-table td.actions::before { display: none; }
     .rpt-table td.actions { text-align: right; }
   }
-  .unit-status { margin: -4px 0 16px; font-size: 13.5px; display: none; }
+  .unit-status { margin: 6px 0 4px; font-size: 13px; display: none; }
   .unit-status.show { display: block; }
   .unit-status .us { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid; line-height: 1.5; flex-wrap: wrap; }
   .unit-status .us i { margin-top: 3px; }
@@ -1955,6 +1955,7 @@
                   <div class="form-group">
                     <label for="rf-school-code" id="rf-school-code-label">รหัสสถานศึกษา</label>
                     <input type="text" id="rf-school-code" class="form-control" maxlength="20" autocomplete="off" placeholder="เช่น 1050130001">
+                    <div id="rf-unit-status" class="unit-status" aria-live="polite"></div>
                     <div class="form-hint" id="rf-school-code-hint">พิมพ์รหัสหรือเลือกจากรายการ ระบบจะเติมชื่อ จังหวัด อำเภอ และพิกัดให้</div>
                   </div>
                   <div class="form-group">
@@ -2028,7 +2029,6 @@
                     </select>
                   </div>
                 </div>
-                <div id="rf-unit-status" class="unit-status" aria-live="polite"></div>
                 <div class="form-group only-religious" id="rf-worship-group">
                   <label id="rf-worship-label">สถานะการปฏิบัติศาสนกิจ *</label>
                   <div class="teach-options worship-options" style="grid-template-columns:repeat(2,minmax(0,1fr));" role="radiogroup" aria-labelledby="rf-worship-label">
