@@ -409,7 +409,7 @@ function renderFlood() {
   const cell = (v, label, cls = '') => `<div class="stat ${cls}"><b>${fmt(v)}</b><span>${label}</span></div>`;
   const bs = f.byStatus || {};
   $('#flood-stats').innerHTML =
-    cell(bs.approved ?? st.totalReports, '✅ ยืนยันแล้ว', 'ok') +
+    cell(st.totalPlaces ?? bs.approved, 'แห่งที่ท่วมอยู่', st.totalPlaces ? 'warn' : 'ok') +
     cell(bs.pending ?? 0, '⏳ รอยืนยัน', bs.pending ? 'warn' : '') +
     cell(st.severeCount, 'ท่วมหนัก ≥60 ซม.', st.severeCount ? 'bad' : '') +
     cell(st.riskCount, 'เสี่ยง 30–59 ซม.', st.riskCount ? 'warn' : '') +
@@ -426,7 +426,9 @@ function renderFlood() {
         return `<li><span><b>${PLACE_ICON[p.place_type] || '📍'} ${esc(p.school_name)}</b><br><small class="muted">✅ ยืนยันแล้ว · อ.${esc(p.district || '-')} · ${thDateShort(p.report_date)}${p.teaching_status ? ' · ' + esc(p.teaching_status) : ''}</small></span>` +
           `<span class="lvl" style="background:${sv[0]}">${fmt(p.water_level_cm)} ซม.</span></li>`;
       }).join('')
-    : '<li><span class="muted">ยังไม่มีรายงานน้ำท่วมในขณะนี้</span></li>';
+    : '<li><span class="muted">ยังไม่มีหน่วยงานที่รายงานว่าน้ำท่วมอยู่ (นับรายงานที่ยืนยันแล้วใน 30 วันล่าสุด)</span></li>';
+  const noPin = pts.filter((p) => !p.lat || !p.lng).length;
+  $('#flood-nopin').textContent = noPin ? `อีก ${fmt(noPin)} แห่งยังไม่มีพิกัด จึงไม่แสดงบนแผนที่ (ดูได้ในรายการด้านล่าง)` : '';
   drawFloodLayer();
 }
 
@@ -635,12 +637,17 @@ function sosText(item) {
     item.name ? 'ชื่อ ' + item.name : '', item.phone ? 'โทร ' + item.phone : '', item.note, loc].filter(Boolean).join(' ');
 }
 
+function uid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
 async function submitSOS(e) {
   e.preventDefault();
   const f = $('#sos-form');
   const btn = f.querySelector('button[type=submit]');
+  if (btn.disabled) return;
   const item = {
-    client_id: crypto.randomUUID(),
+    client_id: uid(),
     phone: f.phone.value.trim(),
     name: f.name.value.trim(),
     people_count: Number(f.people_count.value) || 1,
@@ -651,39 +658,95 @@ async function submitSOS(e) {
     accuracy: lastPos?.accuracy ?? null,
     created_at: new Date().toISOString(),
   };
-  if (!item.phone && item.lat == null) { alert('กรุณาใส่เบอร์โทร หรือรอให้ระบบหาตำแหน่งได้ก่อน'); return; }
+  const err = $('#sos-err');
+  err.hidden = true;
+  if (!item.phone && item.lat == null) {
+    err.textContent = 'กรุณาใส่เบอร์โทร หรือรอให้ระบบหาตำแหน่งได้ก่อน';
+    err.hidden = false;
+    f.phone.focus();
+    return;
+  }
   if (item.phone) store.set('me:phone', item.phone);
   if (item.name) store.set('me:name', item.name);
   btn.disabled = true;
   btn.textContent = 'กำลังส่ง…';
-  let ok = false, msg = '';
+  // เก็บลงเครื่องก่อนส่งเสมอ: ปิดแอปหรือสัญญาณหลุดกลางทาง คำขอไม่หาย
+  let queued = false;
+  try { await FCQueue.add(item); queued = true; } catch {}
+  store.set('sos:last', { client_id: item.client_id, at: item.created_at, status: 'queued' });
+  let result = 'queued', msg = '';
   try {
-    const res = await fetch('/api/sos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item) });
-    const j = await res.json().catch(() => ({}));
-    if (res.ok) { ok = true; store.set('sos:last', { client_id: item.client_id, at: item.created_at }); }
-    else if (res.status === 429 || res.status === 400) msg = j.message || 'ส่งไม่สำเร็จ';
-    else throw new Error();
-  } catch {
-    await FCQueue.add(item);
-    try { (await navigator.serviceWorker?.ready)?.sync?.register('sos-sync'); } catch {}
-    msg = 'queued';
+    const r = await FCQueue.send(item);
+    if (r.ok) {
+      result = r.data.notified === false ? 'sent-nobody' : 'sent';
+      setSosLast({ status: r.data.status || 'new' });
+    } else if (r.status === 400) { result = 'error'; msg = r.data.message || 'ส่งไม่สำเร็จ'; store.set('sos:last', null); }
+    else if (r.status === 429) { result = 'error'; msg = r.data.message || 'ส่งคำขอถี่เกินไป'; }
+    if (r.ok || r.status === 400) await FCQueue.remove(item.client_id).catch(() => {});
+  } catch {}
+  if (result === 'queued') {
+    if (!queued) { result = 'error'; msg = 'ส่งไม่สำเร็จ และเครื่องนี้เก็บคำขอไว้ไม่ได้ โปรดโทรสายด่วนทันที'; store.set('sos:last', null); }
+    try { (await navigator.serviceWorker?.getRegistration())?.sync?.register('sos-sync'); } catch {}
   }
   btn.disabled = false;
   btn.textContent = 'ส่งขอความช่วยเหลือ';
   closeSOS();
   f.reset();
-  showDone(ok, msg, item);
+  showDone(result, msg, item);
   renderOutbox();
+  watchSos();
 }
 
-function showDone(ok, msg, item) {
+/* สถานะคำขอล่าสุดของเครื่องนี้ แสดงบนสุดของแอปจนกว่าจะปิดเรื่อง */
+const SOS_STATUS = {
+  queued: ['📥', 'คำขอ SOS ยังไม่ถูกส่ง', 'รอสัญญาณอินเทอร์เน็ต หากเร่งด่วนโปรดโทร 1784'],
+  new: ['🆘', 'ส่งคำขอ SOS แล้ว · รอเจ้าหน้าที่รับเรื่อง', 'หากเร่งด่วนหรือยังไม่มีผู้ติดต่อกลับ โปรดโทร 1784'],
+  acknowledged: ['🚤', 'เจ้าหน้าที่รับเรื่องแล้ว', 'โปรดเปิดเครื่องและรับสายที่ติดต่อกลับ'],
+  resolved: ['✅', 'ปิดเรื่องแล้ว: ช่วยเหลือเรียบร้อย', 'หากยังต้องการความช่วยเหลือ กดขอ SOS ใหม่ได้'],
+  invalid: ['⛔', 'เจ้าหน้าที่ปิดคำขอนี้', 'หากยังต้องการความช่วยเหลือ โปรดโทร 1784'],
+};
+let sosTimer = null;
+function setSosLast(patch) { const s = store.get('sos:last'); if (s) store.set('sos:last', { ...s, ...patch }); }
+function renderSosStatus() {
+  const s = store.get('sos:last'), box = $('#sos-status');
+  const t = s && Date.now() - Date.parse(s.at) < 3 * 864e5 ? SOS_STATUS[s.status || 'new'] : null;
+  box.hidden = !t;
+  if (!t) return;
+  box.className = 'card sos-status st-' + (s.status || 'new');
+  const at = new Date(s.at).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  box.innerHTML = `<span class="ss-ic" aria-hidden="true">${t[0]}</span><div><b>${t[1]}</b><small>${t[2]} · ส่งเมื่อ ${esc(at)} น.</small></div>` +
+    `<a class="btn small danger" href="tel:1784">โทร 1784</a>` +
+    (s.status === 'queued' ? '<button type="button" class="btn small" id="sos-status-send">ส่งตอนนี้</button>' : '') +
+    (['resolved', 'invalid'].includes(s.status) ? '<button type="button" class="btn small ghost" id="sos-status-close">ปิด</button>' : '');
+  const now = $('#sos-status-send');
+  if (now) now.onclick = async () => { now.disabled = true; now.textContent = 'กำลังส่ง…'; await flushOutbox(); watchSos(); };
+  const c = $('#sos-status-close');
+  if (c) c.onclick = () => { store.set('sos:last', null); renderSosStatus(); };
+}
+async function watchSos() {
+  clearTimeout(sosTimer);
+  renderSosStatus();
+  const s = store.get('sos:last');
+  if (!s || ['resolved', 'invalid'].includes(s.status) || Date.now() - Date.parse(s.at) > 3 * 864e5) return;
+  if (navigator.onLine && document.visibilityState === 'visible') {
+    try {
+      const r = await fetch('/api/sos/status/' + encodeURIComponent(s.client_id), { cache: 'no-store' });
+      if (r.ok) { const j = await r.json(); if (SOS_STATUS[j.status] && j.status !== s.status) { setSosLast({ status: j.status }); renderSosStatus(); } }
+    } catch {}
+  }
+  sosTimer = setTimeout(watchSos, 30000);
+}
+
+function showDone(result, msg, item) {
   const text = sosText(item);
-  $('#sos-done-title').textContent = ok ? '✅ ส่งคำขอแล้ว' : msg === 'queued' ? '📥 บันทึกคำขอไว้แล้ว' : '⚠️ ส่งไม่สำเร็จ';
-  $('#sos-done-msg').textContent = ok
-    ? 'เจ้าหน้าที่ได้รับคำขอแล้ว จะติดต่อกลับทางเบอร์ที่ให้ไว้ หากอาการเร่งด่วนให้โทรสายด่วนทันที'
-    : msg === 'queued'
-      ? 'ขณะนี้ไม่มีอินเทอร์เน็ต ระบบจะส่งให้อัตโนมัติเมื่อมีสัญญาณ ระหว่างนี้โปรดโทรสายด่วน หรือส่ง SMS พร้อมพิกัดถึงผู้ที่ช่วยได้'
-      : msg;
+  const [title, body] = {
+    sent: ['✅ ส่งคำขอถึงระบบแล้ว', 'แจ้งเตือนเจ้าหน้าที่แล้ว และกำลังรอการรับเรื่อง ดูสถานะได้ที่ด้านบนของหน้าแรก หากเร่งด่วนหรือยังไม่มีผู้ติดต่อกลับ โปรดโทร 1784 ทันที'],
+    'sent-nobody': ['⚠️ บันทึกคำขอแล้ว โปรดโทร 1784', 'ระบบรับคำขอไว้แล้ว แต่ขณะนี้ยังไม่มีเจ้าหน้าที่เปิดรับการแจ้งเตือน กรุณาโทร 1784 เพื่อให้ได้รับความช่วยเหลือเร็วที่สุด'],
+    queued: ['📥 บันทึกคำขอไว้ในเครื่องแล้ว', 'ยังส่งไม่ถึงเจ้าหน้าที่ เพราะสัญญาณอินเทอร์เน็ตไม่พอ ระบบจะส่งให้เมื่อมีสัญญาณ (โปรดเปิดแอปนี้ไว้) ระหว่างนี้โปรดโทรสายด่วน หรือส่ง SMS พร้อมพิกัดถึงผู้ที่ช่วยได้'],
+    error: ['⚠️ ส่งไม่สำเร็จ', msg],
+  }[result];
+  $('#sos-done-title').textContent = title;
+  $('#sos-done-msg').textContent = body;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   $('#sos-sms').href = `sms:${ios ? '&' : '?'}body=${encodeURIComponent(text)}`;
   $('#sos-copy').onclick = async () => {
@@ -704,7 +767,7 @@ async function renderOutbox() {
 async function flushOutbox() {
   try {
     const n = await FCQueue.flush();
-    if (n) alert(`ส่งคำขอ SOS ที่ค้างไว้แล้ว ${n} รายการ`);
+    if (n) { setSosLast({ status: 'new' }); watchSos(); }
   } catch {}
   renderOutbox();
 }
@@ -898,7 +961,7 @@ function netStatus() {
 async function main() {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
-    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'sos-sent') renderOutbox(); });
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'sos-sent') { renderOutbox(); setSosLast({ status: 'new' }); watchSos(); } });
   }
   state.config = store.get('config');
   try { state.config = await getJSON('/api/config'); store.set('config', state.config); } catch {}
@@ -906,6 +969,7 @@ async function main() {
   try { state.districts = (await getJSON('/api/districts')).districts; store.set('districts', state.districts); } catch {}
 
   $('#sos-btn').onclick = openSOS;
+  $('#sos-btn-top').onclick = openSOS;
   $('#sos-cancel').onclick = closeSOS;
   $('#sos-form').onsubmit = submitSOS;
   $('#sos-done-close').onclick = () => $('#sos-done').close();
@@ -936,13 +1000,14 @@ async function main() {
   route();
   netStatus();
   renderOutbox();
+  watchSos();
   if (new URLSearchParams(location.search).get('sos') === '1') openSOS();
 
   await Promise.allSettled([loadSnapshot(), loadThaiWater()]);
   initInfo();
   // อัปเดตทุก 5 นาทีขณะเปิดหน้าอยู่
-  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) { loadSnapshot(); loadThaiWater(); } }, 5 * 60 * 1000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine) { loadSnapshot(); loadThaiWater(); } });
+  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) { flushOutbox(); loadSnapshot(); loadThaiWater(); } }, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine) { flushOutbox(); watchSos(); loadSnapshot(); loadThaiWater(); } });
 }
 
 main();

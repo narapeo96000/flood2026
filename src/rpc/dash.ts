@@ -2,7 +2,7 @@
 import {
   type Ctx, type S, DEFAULT_PLACE_TYPE, PLACE_TYPES, PUBLIC_DASHBOARD, SCHOOL_STATUS_VALUES, SEVERE_CM, TEACHING_PLACE_TYPES,
   WORSHIP_STATUS_VALUES, affOf, canSeeReport, fail, floodStatusOf, hasTeaching, int, isOwner, isPublicVisible, loadDamages,
-  loadReports, loadSchools, norm, normSchoolCode, num, placeTypeOf, r2, requireAuth, requireRole, scopeReports, severityOf,
+  loadReports, loadSchools, schoolsFor, norm, normSchoolCode, num, placeTypeOf, r2, requireAuth, requireRole, scopeReports, severityOf,
   statusOf, thDate, todayTH, ymd,
 } from './core';
 import { filterReports } from './reports';
@@ -17,6 +17,32 @@ function dashboardReports(s: S, all: any[], province: unknown, affiliation: unkn
   const a = norm(affiliation);
   if (a) list = list.filter((r) => affOf(r) === a);
   return list;
+}
+
+/** รายงานเก่ากว่านี้ไม่ถือเป็นสถานการณ์ปัจจุบัน (ต้องตรงกับข้อความบนหน้าจอ) */
+export const CURRENT_DAYS = 30;
+
+/** รายงานล่าสุดที่ไม่ถูกปฏิเสธของแต่ละหน่วยงาน: หน่วยงานเดียวรายงานหลายครั้ง นับครั้งเดียว */
+export function latestPerUnit(reports: any[]) {
+  const m = new Map<string, any>();
+  const key = (r: any) =>
+    norm(r.school_id) || normSchoolCode(r.school_code) ||
+    (norm(r.school_name) ? [placeTypeOf(r), norm(r.school_name).toLowerCase(), norm(r.district)].join('|') : 'id:' + r.id);
+  const at = (r: any) => ymd(r.report_date) + '|' + String(r.created_at || '');
+  for (const r of reports) {
+    if (norm(r.status) === 'rejected') continue;
+    const k = key(r), old = m.get(k);
+    if (!old || at(r) > at(old)) m.set(k, r);
+  }
+  return [...m.values()];
+}
+/** สถานการณ์ปัจจุบัน: รายงานล่าสุดของหน่วยงานที่ยังไม่สิ้นสุดน้ำท่วม และไม่เก่ากว่า 30 วัน */
+export function currentReports(reports: any[]) {
+  const from = todayTH(-CURRENT_DAYS), today = todayTH();
+  return latestPerUnit(reports).filter((r) => {
+    const end = ymd(r.flood_end);
+    return ymd(r.report_date) >= from && !(end && end < today);
+  });
 }
 
 function damageByReport(reports: any[], damages: any[]) {
@@ -42,7 +68,9 @@ export async function getStats(ctx: Ctx, token: unknown, province: unknown, affi
 }
 
 function computeStats(reports: any[], damages: any[]) {
-  const dmg = damageByReport(reports, damages);
+  // จำนวนรายงาน/สถานะ = ทุกฉบับ · ผู้ได้รับผลกระทบ ระดับน้ำ การเรียน = สถานการณ์ปัจจุบัน · ความเสียหาย = ฉบับล่าสุดของแต่ละหน่วยงาน
+  const latest = latestPerUnit(reports), current = currentReports(reports);
+  const dmg = damageByReport(latest, damages);
   const counts: Record<string, number> = { pending: 0, approved: 0, rejected: 0 };
   const teach: Record<string, number> = { open: 0, closed: 0, online: 0, unknown: 0 };
   const TEACH_KEY: Record<string, string> = { 'เรียนปกติ': 'open', 'หยุดทำการสอน': 'closed', 'เรียนออนไลน์': 'online' };
@@ -50,16 +78,18 @@ function computeStats(reports: any[], damages: any[]) {
   const byPlace: Record<string, number> = {};
   for (const t of PLACE_TYPES) byPlace[t] = 0;
   for (const r of reports) {
-    byPlace[placeTypeOf(r)]++;
-    if (hasTeaching(r)) teach[TEACH_KEY[norm(r.teaching_status)] || 'unknown']++;
     const st = norm(r.status);
     if (counts[st] !== undefined) counts[st]++;
+  }
+  for (const r of current) {
+    byPlace[placeTypeOf(r)]++;
+    if (hasTeaching(r)) teach[TEACH_KEY[norm(r.teaching_status)] || 'unknown']++;
     if (hasTeaching(r)) totalStudents += int(r.affected_students);
     const sev = severityOf(r.water_level_cm);
     if (sev === 'severe') severe++;
     else if (sev === 'risk') risk++;
   }
-  const top5 = reports
+  const top5 = latest
     .map((r) => ({
       school_name: norm(r.school_name), province: norm(r.province), total_damage: r2(dmg.byId[String(r.id)] || 0),
       water_level_cm: num(r.water_level_cm), status: norm(r.status),
@@ -67,7 +97,7 @@ function computeStats(reports: any[], damages: any[]) {
     .sort((a, b) => b.total_damage - a.total_damage)
     .slice(0, 5);
   return {
-    totalReports: reports.length, pending: counts.pending, approved: counts.approved, rejected: counts.rejected,
+    totalReports: reports.length, totalPlaces: current.length, damagePlaces: latest.length, currentDays: CURRENT_DAYS, pending: counts.pending, approved: counts.approved, rejected: counts.rejected,
     totalDamage: r2(dmg.total), totalStudents, severeCount: severe, riskCount: risk, teaching: teach, byPlaceType: byPlace,
     top5Schools: top5,
   };
@@ -85,20 +115,20 @@ function schoolIndex(schools: any[]) {
 
 export async function getMapData(ctx: Ctx, token: unknown, province: unknown, affiliation: unknown) {
   const s = await requireAuth(ctx, token);
-  const [all, schools] = await Promise.all([loadReports(ctx.db), loadSchools(ctx.db)]);
-  return mapPoints(dashboardReports(s, all, province, affiliation), schools);
+  const [all, schools] = await Promise.all([loadReports(ctx.db), schoolsFor(ctx.db, s, ctx.waitUntil)]);
+  return mapPoints(currentReports(dashboardReports(s, all, province, affiliation)), schools);
 }
 
 /** สรุปสถานการณ์สำหรับหน้าแรก (ไม่ต้องเข้าสู่ระบบ): เฉพาะรายงานที่รับเรื่องแล้ว ไม่มีข้อมูลบุคคล */
 const PUBLIC_VIEWER = { userId: 'public', username: 'public', fullname: '', role: 'reporter', province: '', district: '', school_id: '', affiliation_id: '', pid: '', tokenHash: '' } as S;
 export async function publicFloodSummary(db: D1Database, province: string) {
-  const [all, schools, damages] = await Promise.all([loadReports(db), loadSchools(db), loadDamages(db)]);
+  const [all, schools, damages] = await Promise.all([loadReports(db), schoolsFor(db), loadDamages(db)]);
   const reports = dashboardReports(PUBLIC_VIEWER, all, province, '');
   const { top5Schools, pending, rejected, ...stats } = computeStats(reports, damages);
   const registry: Record<string, number> = Object.fromEntries(PLACE_TYPES.map((t) => [t, 0]));
   const p = norm(province);
   for (const x of schools) if (x.active && (!p || norm(x.province) === p)) registry[placeTypeOf(x)] = (registry[placeTypeOf(x)] || 0) + 1;
-  const points = mapPoints(reports, schools)
+  const points = mapPoints(currentReports(reports), schools, true) // หน่วยงานที่ไม่มีพิกัดยังอยู่ในรายการ
     .sort((a, b) => b.report_date.localeCompare(a.report_date) || b.water_level_cm - a.water_level_cm)
     .map(({ id, school_code, status, ...m }) => m);
   // จำนวนรายงานตามสถานะ (รอยืนยันนับเป็นตัวเลขเท่านั้น ไม่เปิดเผยรายละเอียดก่อนตรวจสอบ)
@@ -107,7 +137,7 @@ export async function publicFloodSummary(db: D1Database, province: string) {
   return { province: p, stats, registry, points, byStatus };
 }
 
-function mapPoints(reports: any[], schools: any[]) {
+function mapPoints(reports: any[], schools: any[], keepNoCoords = false) {
   const schoolOf = schoolIndex(schools);
   return reports
     .map((r) => {
@@ -121,7 +151,7 @@ function mapPoints(reports: any[], schools: any[]) {
         report_date: ymd(r.report_date), affected_students: int(r.affected_students), teaching_status: norm(r.teaching_status),
       };
     })
-    .filter((m) => m.lat !== 0 && m.lng !== 0);
+    .filter((m) => keepNoCoords || (m.lat !== 0 && m.lng !== 0));
 }
 
 export async function getChartData(ctx: Ctx, token: unknown, province: unknown, affiliation: unknown) {
@@ -144,7 +174,7 @@ export async function getChartData(ctx: Ctx, token: unknown, province: unknown, 
       if (severityOf(r.water_level_cm) === 'severe') inc(byMonthSevere, mk);
     }
   }
-  const byType = damageByReport(reports, damages).byType;
+  const byType = damageByReport(latestPerUnit(reports), damages).byType;
   for (const k of Object.keys(byType)) byType[k] = r2(byType[k]);
   return { byProvince, byMonth, byMonthSevere, byDamageType: byType, byStatus, byDistrict, byAffiliation };
 }
@@ -153,21 +183,25 @@ export async function getAffiliationSummary(ctx: Ctx, token: unknown, province: 
   const s = await requireAuth(ctx, token);
   const [all, damages] = await Promise.all([loadReports(ctx.db), loadDamages(ctx.db)]);
   const reports = dashboardReports(s, all, province, '');
-  const dmg = damageByReport(reports, damages);
+  const latest = latestPerUnit(reports), dmg = damageByReport(latest, damages);
   const map: Record<string, any> = {};
+  const slot = (r: any) => (map[affOf(r)] ||= { affiliation: affOf(r), reports: 0, places: 0, severe: 0, risk: 0, pending: 0, approved: 0, students: 0, damage: 0 });
   for (const r of reports) {
-    const a = affOf(r);
-    const o = (map[a] ||= { affiliation: a, reports: 0, severe: 0, risk: 0, pending: 0, approved: 0, students: 0, damage: 0 });
+    const o = slot(r);
     o.reports++;
-    const sev = severityOf(r.water_level_cm);
-    if (sev === 'severe') o.severe++;
-    else if (sev === 'risk') o.risk++;
     const st = norm(r.status);
     if (st === 'pending') o.pending++;
     else if (st === 'approved') o.approved++;
-    if (hasTeaching(r)) o.students += int(r.affected_students);
-    o.damage += dmg.byId[String(r.id)] || 0;
   }
+  for (const r of currentReports(reports)) {
+    const o = slot(r);
+    o.places++;
+    const sev = severityOf(r.water_level_cm);
+    if (sev === 'severe') o.severe++;
+    else if (sev === 'risk') o.risk++;
+    if (hasTeaching(r)) o.students += int(r.affected_students);
+  }
+  for (const r of latest) slot(r).damage += dmg.byId[String(r.id)] || 0;
   return Object.values(map)
     .map((o: any) => ({ ...o, damage: r2(o.damage) }))
     .sort((a, b) => b.reports - a.reports || b.damage - a.damage);
@@ -181,7 +215,7 @@ export async function getSchoolStatusBoard(ctx: Ctx, token: unknown, date: unkno
   const teachingType = TEACHING_PLACE_TYPES.includes(pt);
   const d = ymd(String(date || '').substring(0, 10)) || todayTH();
   const p = norm(province);
-  const [all, schoolsAll, damages] = await Promise.all([loadReports(ctx.db), loadSchools(ctx.db), loadDamages(ctx.db)]);
+  const [all, schoolsAll, damages] = await Promise.all([loadReports(ctx.db), schoolsFor(ctx.db, s, ctx.waitUntil), loadDamages(ctx.db)]);
 
   let reports =
     s.role === 'admin' && s.userId !== 'public'

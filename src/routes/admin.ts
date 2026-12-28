@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
-import { audit, createSession, destroySession, hashPassword, readSession, requireRole, STAFF_ROLES, verifyPassword } from '../lib/auth';
-import { enqueuePush, processPushJobs } from '../lib/push';
+import { audit, createSession, destroySession, hashPassword, readSession, requireRole, STAFF_ROLES, type Session, verifyPassword } from '../lib/auth';
+import { enqueuePush, processPushJobs, sosDeviceCount } from '../lib/push';
 import { approvalMessage, linePush } from '../lib/linepush';
-import { refreshSources } from '../lib/sources';
+import { possibleDistricts, refreshSources } from '../lib/sources';
 import { logUsage } from '../lib/usage';
 import { clientIp, newId, num, rateLimit, sha256Hex, str } from '../lib/util';
 
@@ -94,21 +94,23 @@ adminRoutes.get('/usage-log', ADMIN_ONLY, async (c) => {
 });
 
 /* SOS */
+/** เจ้าหน้าที่อำเภอเห็น/ดำเนินการเฉพาะคำขอในอำเภอตน รวมพื้นที่รอยต่อและคำขอที่ไม่ทราบอำเภอ */
+function inSosArea(s: Session, r: any) {
+  if (s.role !== 'district' || !s.district || !r.district || r.district === s.district) return true;
+  return r.lat != null && r.lng != null && possibleDistricts(r.lat, r.lng).includes(s.district);
+}
+
 adminRoutes.get('/sos', async (c) => {
   const s = c.get('session');
   const status = c.req.query('status') || 'open';
   const where =
     status === 'open' ? "status IN ('new','acknowledged')" : status === 'all' ? '1=1' : 'status = ?';
   const binds: unknown[] = status === 'open' || status === 'all' ? [] : [status];
-  let sql = `SELECT * FROM sos_requests WHERE ${where}`;
-  if (s.role === 'district' && s.district) {
-    sql += ' AND (district = ? OR district IS NULL)';
-    binds.push(s.district);
-  }
-  sql += ' ORDER BY created_at DESC LIMIT 300';
+  const sql = `SELECT * FROM sos_requests WHERE ${where} ORDER BY created_at DESC LIMIT 500`;
   const { results } = await c.env.DB.prepare(sql).bind(...binds).all<any>();
   return c.json({
-    sos: results.map(({ ip_hash, ...r }) => ({ ...r, needs: JSON.parse(r.needs || '[]') })),
+    devices: await sosDeviceCount(c.env.DB),
+    sos: results.filter((r) => inSosArea(s, r)).map(({ ip_hash, ...r }) => ({ ...r, needs: JSON.parse(r.needs || '[]') })),
   });
 });
 
@@ -118,6 +120,9 @@ adminRoutes.patch('/sos/:id', async (c) => {
   const status = str(b.status, 20);
   if (!['new', 'acknowledged', 'resolved', 'invalid'].includes(status)) return c.json({ error: 'invalid_status' }, 400);
   const id = c.req.param('id');
+  const cur = await c.env.DB.prepare('SELECT district, lat, lng FROM sos_requests WHERE id = ?').bind(id).first<any>();
+  if (!cur) return c.json({ error: 'not_found', message: 'ไม่พบคำขอนี้' }, 404);
+  if (!inSosArea(s, cur)) return c.json({ error: 'forbidden', message: 'คำขอนี้อยู่นอกพื้นที่รับผิดชอบของท่าน' }, 403);
   await c.env.DB.prepare(
     "UPDATE sos_requests SET status = ?, handled_by = ?, handled_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?"
   )
@@ -177,7 +182,9 @@ const REG_ROLES = ['reporter', 'school', 'affiliation', 'district', 'province'];
 adminRoutes.get('/registrations', ADMIN_ONLY, async (c) => {
   const [u, a] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT id, fullname, phone, role, affiliation_id, district, request_note, line_name, created_at
+      `SELECT id, fullname, phone, role, affiliation_id, district, request_note, line_name, created_at,
+              (SELECT school_code FROM schools WHERE id = users.school_id) AS school_code,
+              (SELECT name FROM schools WHERE id = users.school_id) AS school_name
        FROM users WHERE status = 'pending' ORDER BY created_at`
     ).all(),
     c.env.DB.prepare('SELECT id, name, short_name FROM affiliations ORDER BY sort_order, id').all(),
@@ -188,7 +195,7 @@ adminRoutes.get('/registrations', ADMIN_ONLY, async (c) => {
 adminRoutes.post('/registrations/:id', ADMIN_ONLY, async (c) => {
   const id = c.req.param('id');
   const b = await c.req.json<any>().catch(() => ({}));
-  const u = await c.env.DB.prepare("SELECT id, line_user_id FROM users WHERE id = ? AND status = 'pending'").bind(id).first<{ id: string; line_user_id: string | null }>();
+  const u = await c.env.DB.prepare("SELECT id, line_user_id, school_id FROM users WHERE id = ? AND status = 'pending'").bind(id).first<{ id: string; line_user_id: string | null; school_id: string | null }>();
   const origin = new URL(c.req.url).origin;
   if (!u) return c.json({ message: 'ไม่พบคำขอ หรือดำเนินการไปแล้ว' }, 404);
   const uid = c.get('session').uid;
@@ -206,9 +213,18 @@ adminRoutes.post('/registrations/:id', ADMIN_ONLY, async (c) => {
   if (role === 'affiliation' && !aff) return c.json({ message: 'บทบาทสังกัดต้องเลือกสังกัด' }, 400);
   const district = str(b.district, 100) || null;
   if (role === 'district' && !district) return c.json({ message: 'บทบาทอำเภอต้องเลือกอำเภอ' }, 400);
+  // บทบาทสถานศึกษาต้องผูกหน่วยงาน มิฉะนั้นจะไม่เห็นรายงานของหน่วยงานตนเอง
+  let schoolId = u.school_id;
+  const code = str(b.school_code, 20);
+  if (code) {
+    const sc = await c.env.DB.prepare('SELECT id FROM schools WHERE school_code = ?').bind(code).first<{ id: string }>();
+    if (!sc) return c.json({ message: 'ไม่พบรหัสหน่วยงาน ' + code + ' ในทะเบียน' }, 400);
+    schoolId = sc.id;
+  }
+  if (role === 'school' && !schoolId) return c.json({ message: 'บทบาทสถานศึกษาต้องระบุรหัสหน่วยงาน (ค้นหาได้ในทะเบียนหน่วยงาน)' }, 400);
   await c.env.DB.prepare(
-    "UPDATE users SET status = 'active', role = ?, affiliation_id = ?, district = ?, session_version = session_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?"
-  ).bind(role, aff, district, id).run();
+    "UPDATE users SET status = 'active', role = ?, affiliation_id = ?, district = ?, school_id = ?, session_version = session_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?"
+  ).bind(role, aff, district, schoolId, id).run();
   await audit(c.env.DB, uid, 'registration_approve', id, { role, aff, district });
   const notified = await linePush(c.env, u.line_user_id, approvalMessage(c.env.APP_NAME, origin, true, role));
   return c.json({ ok: true, notified });
@@ -291,15 +307,19 @@ adminRoutes.delete('/hotlines/:id', ADMIN_ONLY, async (c) => {
 
 /* ตั้งค่า + สถิติ */
 adminRoutes.get('/overview', async (c) => {
-  const [subs, sosOpen, jobs, settings, last] = await Promise.all([
+  const [subs, sosOpen, jobs, settings, last, tw, sosDevices] = await Promise.all([
     c.env.DB.prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN user_id IS NOT NULL THEN 1 ELSE 0 END) AS staff FROM push_subscriptions').first(),
     c.env.DB.prepare("SELECT COUNT(*) AS n FROM sos_requests WHERE status IN ('new','acknowledged')").first(),
     c.env.DB.prepare('SELECT id, kind, status, sent, failed, removed, created_at, finished_at FROM push_jobs ORDER BY created_at DESC LIMIT 10').all(),
     c.env.DB.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>(),
     c.env.DB.prepare("SELECT value FROM cache WHERE key = 'data:last_refresh'").first<{ value: string }>(),
+    c.env.DB.prepare("SELECT updated_at FROM cache WHERE key = 'data:water'").first<{ updated_at: string }>(),
+    sosDeviceCount(c.env.DB),
   ]);
   return c.json({
     subscriptions: subs,
+    sos_devices: sosDevices,
+    thaiwater_at: tw?.updated_at ?? null,
     sos_open: (sosOpen as any)?.n ?? 0,
     push_jobs: jobs.results,
     settings: Object.fromEntries(settings.results.map((r) => [r.key, r.value])),

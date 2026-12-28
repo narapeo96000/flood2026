@@ -44,8 +44,8 @@
       <select name="role" required>
         <option value="school">สถานศึกษา / หน่วยงาน — รายงานและดูรายงานของหน่วยงานตนเอง</option>
         <option value="affiliation">สังกัด / เขตพื้นที่ — ดูรายงานทุกหน่วยงานในสังกัด</option>
-        <option value="district">ระดับอำเภอ — ดูรายงานในอำเภอ</option>
-        <option value="province">ระดับจังหวัด — ดูรายงานทั้งจังหวัด</option>
+        <option value="district">ระดับอำเภอ — ดูและรับเรื่องรายงานในอำเภอ</option>
+        <option value="province">ระดับจังหวัด — ดูและรับเรื่องรายงานทั้งจังหวัด</option>
       </select>
     </label>
 
@@ -60,7 +60,7 @@
 
     <label>หมายเหตุถึงผู้ดูแลระบบ<textarea name="note" maxlength="500" rows="2"></textarea></label>
 
-    <p class="muted small">ข้อมูลนี้ใช้เพื่อยืนยันตัวตนและกำหนดสิทธิ์การเข้าถึงรายงานเท่านั้น</p>
+    <p class="muted small">ข้อมูลนี้ใช้เพื่อยืนยันตัวตนและกำหนดสิทธิ์การเข้าถึงรายงานเท่านั้น <a href="/privacy.html" target="_blank" rel="noopener">อ่านประกาศความเป็นส่วนตัว</a></p>
     <button class="btn big" type="submit">ส่งคำขอลงทะเบียน</button>
     <p id="reg-err" class="err" role="alert"></p>
   </form>

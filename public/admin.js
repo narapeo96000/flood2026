@@ -85,8 +85,11 @@ function initSosMap() {
 
 async function loadSOS() {
   try {
-    const { sos } = await api('/admin/sos?status=' + $('#sos-filter').value);
+    const { sos, devices } = await api('/admin/sos?status=' + $('#sos-filter').value);
     renderSOS(sos);
+    const w = $('#sos-warn');
+    w.hidden = devices >= 2;
+    w.innerHTML = devices >= 2 ? '' : `<b>${devices ? 'มีเครื่องรับแจ้งเตือน SOS เพียงเครื่องเดียว' : '⚠️ ยังไม่มีเครื่องใดรับแจ้งเตือน SOS'}</b><br>ควรมีเจ้าหน้าที่อย่างน้อย 2 คนเปิดรับในแท็บ "ระบบ" → รับแจ้งเตือน SOS + ประกาศ บนเครื่องนี้ มิฉะนั้นคำขออาจไม่มีผู้รับเรื่อง`;
     $('#sos-updated').textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH');
     const newOnes = sos.filter((s) => s.status === 'new');
     $('#sos-count').hidden = !newOnes.length;
@@ -111,6 +114,9 @@ function renderSOS(list) {
     return `<div class="card sos-item ${esc(s.status)}" data-id="${esc(s.id)}">
       <h3><span>${s.status === 'new' ? '🆘' : s.status === 'acknowledged' ? '🚤' : s.status === 'resolved' ? '✅' : '⛔'} ${esc(s.name || 'ไม่ระบุชื่อ')} ${s.district ? '· อ.' + esc(s.district) + ' (โดยประมาณ)' : ''}</span>
         <small class="muted">${esc(thTime(s.created_at))}</small></h3>
+      ${s.requested_at && Date.parse(s.created_at) - Date.parse(s.requested_at) > 120000 ? `<p class="late">⏱️ ผู้ขอกดส่งเมื่อ ${esc(thTime(s.requested_at))} (มาถึงช้าเพราะไม่มีสัญญาณ)</p>` : ''}
+      ${s.status === 'new' && s.escalations ? `<p class="late">🚨 แจ้งเตือนเจ้าหน้าที่ซ้ำแล้ว ${esc(s.escalations)} ครั้ง ยังไม่มีผู้รับเรื่อง</p>` : ''}
+      ${s.anonymized_at ? '<p class="muted">ลบข้อมูลส่วนบุคคลแล้วตามกำหนด 90 วัน</p>' : ''}
       <p>${s.phone ? `📞 <a href="tel:${esc(s.phone)}"><b>${esc(s.phone)}</b></a>` : 'ไม่มีเบอร์'} · ${esc(s.people_count || 1)} คน</p>
       <p>${(s.needs || []).map((n) => `<span class="tag">${esc(n)}</span>`).join('')}</p>
       ${s.note ? `<p>📝 ${esc(s.note)}</p>` : ''}
@@ -252,11 +258,12 @@ async function loadRegs() {
   $('#reg-list').innerHTML = users.map((u) => `<form class="card reg-item" data-id="${esc(u.id)}">
       <h3>${esc(u.fullname)} <small class="muted">LINE: ${esc(u.line_name || '-')} · ${esc(thTime(u.created_at))}</small></h3>
       <p>โทร ${esc(u.phone || '-')}</p>
-      <p class="muted">${esc(u.request_note || '')}</p>
+      <p class="muted">${esc(u.request_note || '')}${u.school_name ? ' · หน่วยงานในทะเบียน: ' + esc(u.school_name) : ''}</p>
       <div class="grid2">
         <label>บทบาท <select name="role">${opt(Object.entries(ROLE_TH), u.role)}</select></label>
         <label>สังกัด <select name="affiliation_id">${opt(affs, u.affiliation_id || '')}</select></label>
         <label>อำเภอ <select name="district">${opt(dists, u.district || '')}</select></label>
+        <label>รหัสหน่วยงาน <small class="muted">(จำเป็นเมื่อเป็นสถานศึกษา)</small> <input name="school_code" value="${esc(u.school_code || '')}" maxlength="20" autocomplete="off" placeholder="ค้นได้ในแท็บทะเบียนหน่วยงาน"></label>
       </div>
       <div class="row gap"><button class="btn" data-act="approve">อนุมัติ</button><button class="btn ghost" data-act="reject">ไม่อนุมัติ</button></div>
     </form>`).join('') || '<p class="muted card">ไม่มีคำขอที่รออนุมัติ</p>';
@@ -269,7 +276,7 @@ async function loadRegs() {
     b.disabled = true;
     try {
       const res = await api('/admin/registrations/' + encodeURIComponent(f.dataset.id), {
-        method: 'POST', body: { action: act, role: f.role.value, affiliation_id: f.affiliation_id.value, district: f.district.value },
+        method: 'POST', body: { action: act, role: f.role.value, affiliation_id: f.affiliation_id.value, district: f.district.value, school_code: f.school_code.value.trim() },
       });
       alert((act === 'approve' ? 'อนุมัติแล้ว' : 'บันทึกแล้ว') + (res.notified ? ' · แจ้งผู้ขอทาง LINE แล้ว' : ''));
       loadRegs();
@@ -370,7 +377,8 @@ async function loadOverview() {
     const lr = o.last_refresh;
     $('#overview').innerHTML = `
       <p>ผู้รับแจ้งเตือน: <b>${o.subscriptions?.n ?? 0}</b> เครื่อง (เจ้าหน้าที่ ${o.subscriptions?.staff ?? 0})</p>
-      <p>SOS ที่ยังไม่ปิด: <b>${o.sos_open}</b></p>
+      <p>SOS ที่ยังไม่ปิด: <b>${o.sos_open}</b> · เครื่องที่รับแจ้ง SOS: <b>${o.sos_devices}</b>${o.sos_devices < 2 ? ' ⚠️ ควรมีอย่างน้อย 2 เครื่อง' : ''}</p>
+      <p>ข้อมูลน้ำสำหรับเตือนอัตโนมัติ: ${o.thaiwater_at ? esc(thTime(o.thaiwater_at)) + (Date.now() - Date.parse(o.thaiwater_at) > 3600e3 ? ' ⚠️ ขาดการส่งเกิน 1 ชั่วโมง ตรวจ trigger relayThaiWater ใน Apps Script' : ' ✓') : '⚠️ ยังไม่ได้รับ ต้องติดตั้ง ThaiWaterRelay.gs ใน Apps Script'}</p>
       <p>ดึงข้อมูลล่าสุด: ${lr ? esc(thTime(lr.at)) + ' · เรดาร์ ' + esc(lr.radar || '-') : '-'}</p>
       <p>การส่ง Push ล่าสุด:</p>
       <table class="tbl"><tr><th>เวลา</th><th>ประเภท</th><th>สถานะ</th><th>ส่งได้</th><th>ล้มเหลว</th><th>ลบทิ้ง</th></tr>
@@ -458,7 +466,7 @@ async function start(user) {
   showTab('sos');
   if (me.role === 'admin') loadRegs().catch(() => {}); // แสดงจำนวนคำขอรออนุมัติบนแท็บ
   clearInterval(poll);
-  poll = setInterval(() => { if (document.visibilityState === 'visible' && !$('#tab-sos').hidden) loadSOS(); }, 20000);
+  poll = setInterval(loadSOS, 20000); // ทุกแท็บ และแม้พับหน้าต่างไว้: ต้องได้ยินเสียงเมื่อมี SOS ใหม่
 }
 
 async function main() {

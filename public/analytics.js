@@ -85,14 +85,14 @@
     bar.setAttribute('aria-label', 'การใช้คุกกี้');
     bar.style.cssText = 'position:fixed;left:10px;right:10px;z-index:3000;max-width:560px;margin:0 auto;' +
       'bottom:calc(' + (hasTab ? '76px' : '12px') + ' + env(safe-area-inset-bottom));' +
-      'background:#0d3b66;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.3);' +
-      'font:14px/1.5 inherit;font-family:inherit';
+      'background:#0d3b66;color:#fff;border-radius:14px;padding:8px 12px;box-shadow:0 6px 24px rgba(0,0,0,.3);' +
+      'display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px;line-height:1.45;font-family:inherit';
     bar.innerHTML =
-      '<div style="margin-bottom:8px">🍪 ระบบใช้คุกกี้ของ Google Analytics เพื่อเก็บสถิติการใช้งานแบบไม่ระบุตัวตน ' +
-      'ใช้ปรับปรุงบริการช่วยเหลือผู้ประสบภัย ไม่ใช้เพื่อโฆษณา</div>' +
-      '<div style="display:flex;gap:8px;justify-content:flex-end">' +
-      '<button type="button" data-v="denied" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:10px;padding:7px 14px;font:inherit;cursor:pointer">ไม่ยินยอม</button>' +
-      '<button type="button" data-v="granted" style="background:#ffb300;color:#1a1a1a;border:0;border-radius:10px;padding:7px 16px;font:inherit;font-weight:700;cursor:pointer">ยอมรับ</button></div>';
+      '<div style="flex:1 1 190px">ใช้คุกกี้เก็บสถิติแบบไม่ระบุตัวตน ไม่ใช้โฆษณา ' +
+      '<a href="/privacy.html" style="color:#ffd97a">รายละเอียด</a></div>' +
+      '<div style="display:flex;gap:8px;margin-left:auto">' +
+      '<button type="button" data-v="denied" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:10px;padding:0 14px;min-height:44px;font:inherit;cursor:pointer">ไม่ยินยอม</button>' +
+      '<button type="button" data-v="granted" style="background:#ffb300;color:#1a1a1a;border:0;border-radius:10px;padding:0 16px;min-height:44px;font:inherit;font-weight:700;cursor:pointer">ยอมรับ</button></div>';
     bar.addEventListener('click', function (e) {
       var v = e.target.getAttribute && e.target.getAttribute('data-v');
       if (v) setConsent(v);

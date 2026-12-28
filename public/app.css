@@ -12,7 +12,7 @@ body {
 }
 a { color: var(--blue); }
 h2 { font-size: 1.05rem; margin: 22px 0 8px; }
-h2 small { font-weight: normal; font-size: .8rem; }
+h2 small { font-weight: normal; font-size: .82rem; }
 .muted { color: var(--muted); }
 .save-status { margin: 4px 0 0; font-size: .85rem; color: var(--muted); min-height: 1.3em; transition: color .2s; }
 .save-status[data-state="saving"] { color: #b45309; }
@@ -21,13 +21,13 @@ h2 small { font-weight: normal; font-size: .8rem; }
 .save-status[data-state="error"] { color: #b91c1c; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .save-status[data-state="saving"]::before { animation: none; } }
-.src { color: var(--muted); font-size: .8rem; margin-top: 16px; }
+.src { color: var(--muted); font-size: .82rem; margin-top: 16px; }
 
 .top { background: var(--blue); color: #fff; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 1000; }
 .top h1 { margin: 0; font-size: 1.1rem; letter-spacing: .5px; display: flex; align-items: center; gap: 8px; }
 .top-logo { width: 30px; height: 30px; border-radius: 8px; flex: none; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
 .top p { margin: 0; font-size: .82rem; opacity: .85; }
-.net { background: #ffcc80; color: #4e2a00; border-radius: 99px; padding: 2px 10px; font-size: .8rem; font-weight: 600; }
+.net { background: #ffcc80; color: #4e2a00; border-radius: 99px; padding: 2px 10px; font-size: .82rem; font-weight: 600; }
 
 main { max-width: 720px; margin: 0 auto; padding: 14px 14px 24px; }
 
@@ -51,23 +51,23 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 24px; }
 .alert.severe { border-color: var(--red); background: #ffebee; }
 .alert h3 { margin: 0 0 4px; font-size: 1rem; }
 .alert p { margin: 0 0 4px; }
-.alert .meta { font-size: .78rem; color: var(--muted); }
+.alert .meta { font-size: .82rem; color: var(--muted); }
 
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stat { background: var(--card); border-radius: 12px; padding: 10px; text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .stat b { display: block; font-size: 1.6rem; line-height: 1.1; }
-.stat span { font-size: .8rem; color: var(--muted); }
+.stat span { font-size: .82rem; color: var(--muted); }
 .stat.red b { color: var(--red); } .stat.orange b { color: var(--orange); }
 
 .list { list-style: none; margin: 8px 0 0; padding: 0; }
 .list li { background: var(--card); border-radius: 10px; padding: 8px 12px; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
-.list li small { display: block; color: var(--muted); font-size: .78rem; }
+.list li small { display: block; color: var(--muted); font-size: .82rem; }
 .pct { font-weight: 700; white-space: nowrap; }
 .lv-5 { color: var(--red); } .lv-4 { color: var(--orange); } .lv-3 { color: #9a7400; } .lv-2, .lv-1 { color: var(--green); }
 
 #map { height: calc(100vh - 230px); min-height: 340px; border-radius: 12px; z-index: 1; }
 .map-tools { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .78rem; margin-top: 8px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .82rem; margin-top: 8px; color: var(--muted); }
 .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
 .legend i.rain { background: rgba(21, 101, 192, .35); border: 2px solid #1565c0; }
 
@@ -87,13 +87,13 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 24px; }
 .sat-view { position: relative; border-radius: 10px; overflow: hidden; background: #000; aspect-ratio: 560 / 498; }
 #sat-img { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* นราธิวาส 6.4255N 101.8253E ในกรอบ 2.5–10.5N, 97.5–106.5E */
-.sat-pin { position: absolute; left: 48.06%; top: 50.93%; transform: translate(-6px, -6px); padding-left: 16px; color: #fff; font-size: .78rem; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
+.sat-pin { position: absolute; left: 48.06%; top: 50.93%; transform: translate(-6px, -6px); padding-left: 16px; color: #fff; font-size: .82rem; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
 .sat-pin::before { content: ''; position: absolute; left: 0; top: 1px; width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: #e53935; box-shadow: 0 0 3px #000; }
-.sat-time { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: .8rem; padding: 3px 8px; border-radius: 6px; }
+.sat-time { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: .82rem; padding: 3px 8px; border-radius: 6px; }
 .sat-ctl { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .sat-ctl .btn { flex: none; min-width: 44px; padding: 6px 10px; }
 .sat-ctl input[type=range] { flex: 1; padding: 0; border: 0; background: transparent; }
-.sat-legend { font-size: .8rem; margin: 6px 0 0; }
+.sat-legend { font-size: .82rem; margin: 6px 0 0; }
 iframe { width: 100%; height: calc(100vh - 220px); min-height: 420px; border: 0; border-radius: 10px; background: #fff; }
 
 .hotlines { list-style: none; padding: 0; margin: 10px 0 0; }
@@ -119,7 +119,7 @@ legend { padding: 0; margin-bottom: 4px; }
 .btn.ghost { background: var(--blue-2); color: var(--blue); }
 .btn.danger { background: var(--red); }
 .btn.big { padding: 14px 18px; font-size: 1.05rem; flex: 1; }
-.btn.small { padding: 5px 10px; font-size: .85rem; }
+.btn.small { padding: 5px 12px; min-height: 40px; font-size: .9rem; display: inline-flex; align-items: center; justify-content: center; }
 .btn:disabled { opacity: .5; }
 .ios { background: #e3f2fd; border-radius: 8px; padding: 10px; margin: 8px 0; font-size: .92rem; }
 
@@ -133,7 +133,7 @@ dialog h2 { margin-top: 0; }
   position: fixed; bottom: 0; left: 0; right: 0; height: var(--tabbar); padding-bottom: env(safe-area-inset-bottom);
   background: #fff; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(5, 1fr); z-index: 1000;
 }
-.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; text-decoration: none; color: var(--muted); font-size: .72rem; }
+.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; text-decoration: none; color: var(--muted); font-size: .82rem; }
 .tabbar a span { font-size: 1.25rem; line-height: 1.2; }
 .tabbar a.on { color: var(--blue); font-weight: 700; }
 
@@ -159,17 +159,17 @@ dialog h2 { margin-top: 0; }
 .cta-row { display: flex; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap; }
 .cta-row .btn { flex: 1 1 200px; padding: 12px 14px; }
 .cta-report { background: linear-gradient(135deg, #0b4f8a, #0f766e); }
-.cta-note { font-size: .8rem; margin: 4px 0 0; }
+.cta-note { font-size: .82rem; margin: 4px 0 0; }
 #page-report #map { height: 52vh; min-height: 300px; }
 .legend i.sq { border-radius: 3px; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
 #flood-list .lvl { color: #fff; font-weight: 700; font-size: .82rem; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
-@media (max-width: 420px) { .flood-stats .stat b { font-size: 1.3rem; } .flood-stats .stat span { font-size: .72rem; } }
+@media (max-width: 420px) { .flood-stats .stat b { font-size: 1.3rem; } .flood-stats .stat span { font-size: .82rem; } }
 
 /* ---------- ประกาศเตือนภัย: ข้อความวิ่ง ---------- */
 .ticker { display: flex; align-items: stretch; margin: 10px 0 4px; border-radius: 12px; overflow: hidden; background: var(--card);
   box-shadow: 0 1px 2px rgba(0,0,0,.08); border: 1px solid var(--line); min-height: 40px; }
 .ticker-label { flex: none; border: 0; font: inherit; font-weight: 700; font-size: .85rem; color: #fff; background: var(--blue); padding: 0 12px; cursor: pointer; white-space: nowrap; }
-.ticker-label::after { content: ' ▾'; font-size: .75rem; opacity: .85; }
+.ticker-label::after { content: ' ▾'; font-size: .82rem; opacity: .85; }
 .ticker-label[aria-expanded="true"]::after { content: ' ▴'; }
 .ticker-label:focus-visible { outline: 3px solid #ffb300; outline-offset: -3px; }
 .ticker-viewport { flex: 1; overflow: hidden; display: flex; align-items: center; min-width: 0;
@@ -219,7 +219,7 @@ dialog h2 { margin-top: 0; }
 .about-text { margin: 0 0 8px; font-size: .88rem; line-height: 1.55; color: var(--text); }
 .about-text:empty { display: none; }
 #about-support { background: linear-gradient(135deg, #eef6ff, #ecfdf5); margin: 0 -16px; padding: 12px 16px; }
-.about-foot { margin: 10px 0 0; font-size: .78rem; }
+.about-foot { margin: 10px 0 0; font-size: .82rem; }
 .about-card [hidden] { display: none !important; }
 
 /* ---------- ปรับนาฬิกา + หัวแผนที่ (มือถือ) ---------- */
@@ -245,7 +245,7 @@ dialog h2 { margin-top: 0; }
 .shelter-list details[open] summary::after { content: '▴'; }
 .shelter-list summary:focus-visible { outline: 3px solid #ffb300; outline-offset: -3px; border-radius: 12px; }
 .sh-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sh-st { color: #fff; font-size: .75rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; margin-left: auto; }
+.sh-st { color: #fff; font-size: .82rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; margin-left: auto; }
 .sh-body { padding: 0 14px 12px; font-size: .9rem; }
 .sh-body p { margin: 4px 0; }
 .sh-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -271,7 +271,7 @@ dialog h2 { margin-top: 0; }
 .manual-link { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; font-size: 1rem; }
 .manual-link > span:first-of-type { flex: 1; }
 .manual-link > span:last-child { font-size: 1.6rem; color: var(--muted); }
-#page-report .map-tools { gap: 4px 8px; font-size: clamp(.66rem, 3.05vw, .9rem); }
+#page-report .map-tools { gap: 0 14px; font-size: 14px; flex-wrap: wrap; }
 #page-report .map-tools input { margin: 0 3px 0 0; }
 .about-foot .admin-btn { display: inline-block; margin: 6px 0 0 4px; padding: 3px 10px; border: 1px solid var(--blue); border-radius: 99px; color: var(--blue); text-decoration: none; font-weight: 600; white-space: nowrap; }
 
@@ -281,3 +281,29 @@ dialog h2 { margin-top: 0; }
 .legend img.fl-lg { width: 18px; height: 18px; margin-right: 3px; vertical-align: -4px; }
 .ws-pin { background: none; border: 0; }
 .ws-pin img { display: block; width: 34px; height: 34px; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+
+/* ---------- SOS: แถบบนหน้าแรก และสถานะคำขอ ---------- */
+.sos-bar { width: 100%; min-height: 56px; margin: 8px 0 4px; border: 0; border-radius: 14px; background: var(--red); color: #fff; font: inherit;
+  display: flex; align-items: center; justify-content: center; gap: 12px; cursor: pointer; box-shadow: 0 2px 8px rgba(198,40,40,.35); }
+.sos-bar b { font-size: 1.35rem; letter-spacing: 2px; }
+.sos-bar span { font-size: 1.05rem; font-weight: 600; }
+.sos-bar:focus-visible, .sos:focus-visible { outline: 3px solid #0b4f8a; outline-offset: 3px; }
+.sos-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; border-left: 5px solid var(--red); }
+.sos-status[hidden], #sos-status[hidden] { display: none; }
+.sos-status > div { flex: 1 1 200px; }
+.sos-status small { display: block; color: var(--muted); font-size: .85rem; }
+.sos-status .ss-ic { font-size: 1.6rem; }
+.sos-status.st-queued { border-color: var(--orange); } .sos-status.st-acknowledged { border-color: var(--blue); } .sos-status.st-resolved { border-color: var(--green); }
+.form-err { color: var(--red); font-weight: 600; margin: 8px 0; }
+.sos-item .late { color: #9a3412; font-weight: 600; }
+.legend + p, #flood-nopin { margin: 6px 0 0; font-size: .85rem; }
+.map-tools label { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+input[type=checkbox], input[type=radio] { min-width: 20px; min-height: 20px; accent-color: var(--blue); }
+@media (pointer: coarse) {
+  .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 20px; }
+  .leaflet-popup-close-button { width: 40px !important; height: 40px !important; line-height: 40px !important; font-size: 22px !important; }
+}
+small { font-size: max(.83em, 13px); }
+.ticker-track, .live-clock { font-size: max(.85em, 13px); }
+.tbl-scroll { overflow-x: auto; }
+.badge, .tag { font-size: 13px; }

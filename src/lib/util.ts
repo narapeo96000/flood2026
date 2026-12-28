@@ -70,7 +70,8 @@ export async function rateLimit(kv: KVNamespace, key: string, limit: number, win
   const k = 'rl:' + key + ':' + Math.floor(Date.now() / 1000 / windowSec);
   const n = Number((await kv.get(k)) || 0);
   if (n >= limit) return false;
-  await kv.put(k, String(n + 1), { expirationTtl: Math.max(60, windowSec * 2) });
+  // KV เขียนไม่ได้ (เกินโควตา หรือเขียน key เดิมถี่กว่า 1 ครั้ง/วินาที) ต้องไม่ทำให้คำขอจริงล้มเหลว
+  try { await kv.put(k, String(n + 1), { expirationTtl: Math.max(60, windowSec * 2) }); } catch (e) { console.warn('rate_kv', String(e)); }
   return true;
 }
 

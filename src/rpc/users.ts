@@ -5,7 +5,7 @@ import { randomToken, sha256Hex } from '../lib/util';
 import { findDuplicateName, nextUnitCode } from '../lib/unitcode';
 import {
   ALLOWED_ROLES, DEFAULT_PLACE_TYPE, PLACE_TYPES, PW_MIN_LENGTH, type Ctx, blank, counterAdd, counterGet, isActive,
-  issueToken, loadSchools, norm, normSchoolCode, normUser, parseCoords, placeTypeOf, rateTake, requireAuth, requireRole,
+  issueToken, schoolsFor, norm, normSchoolCode, normUser, parseCoords, placeTypeOf, rateTake, requireAuth, requireRole,
   str, userView, validateSession,
 } from './core';
 
@@ -15,6 +15,7 @@ const PUBLIC_TOKENS_PER_HOUR = 3000;
 
 const USER_STATUSES = ['active', 'pending', 'suspended'];
 
+const NEED_SCHOOL = 'บทบาทสถานศึกษาต้องเลือกหน่วยงานที่สังกัด มิฉะนั้นจะไม่เห็นรายงานของหน่วยงาน';
 const validatePassword = (pw: unknown) =>
   !pw || String(pw).length < PW_MIN_LENGTH ? `รหัสผ่านต้องยาวอย่างน้อย ${PW_MIN_LENGTH} ตัวอักษร` : null;
 
@@ -141,6 +142,8 @@ export async function addUser(ctx: Ctx, token: unknown, data: any) {
   if (err) return { success: false, message: err };
   const dup = await ctx.db.prepare('SELECT 1 FROM users WHERE lower(username) = ?').bind(uname).first();
   if (dup) return { success: false, message: 'ชื่อผู้ใช้นี้มีอยู่แล้ว' };
+  const schoolId = (await schoolRef(ctx, data.school_id)) || null;
+  if (data.role === 'school' && !schoolId) return { success: false, message: NEED_SCHOOL };
   const id = crypto.randomUUID();
   await ctx.db
     .prepare(
@@ -149,7 +152,7 @@ export async function addUser(ctx: Ctx, token: unknown, data: any) {
     )
     .bind(
       id, uname, await hashPassword(String(data.password)), str(data.fullname, 200), data.role, str(data.province, 100) || null,
-      str(data.district, 100) || null, (await schoolRef(ctx, data.school_id)) || null, (await affRef(ctx, data.affiliation_id)) || null,
+      str(data.district, 100) || null, schoolId, (await affRef(ctx, data.affiliation_id)) || null,
       str(data.email, 200) || null, str(data.phone, 20) || null, data.active === undefined || isActive(data.active) ? 'active' : 'suspended'
     )
     .run();
@@ -181,8 +184,10 @@ export async function updateUser(ctx: Ctx, token: unknown, userId: unknown, data
   if (id === admin.userId && ((data.role && data.role !== 'admin') || deactivating)) {
     return { success: false, message: 'ไม่สามารถลดสิทธิ์หรือปิดบัญชีของตนเองได้' };
   }
-  const row = await ctx.db.prepare('SELECT id, status, role, line_user_id FROM users WHERE id = ?').bind(id).first<any>();
+  const row = await ctx.db.prepare('SELECT id, status, role, school_id, line_user_id FROM users WHERE id = ?').bind(id).first<any>();
   if (!row) return { success: false, message: 'ไม่พบผู้ใช้' };
+  const schoolId = data.school_id !== undefined ? (await schoolRef(ctx, data.school_id)) || null : row.school_id;
+  if ((data.role ?? row.role) === 'school' && !schoolId && !deactivating) return { success: false, message: NEED_SCHOOL };
 
   const sets: string[] = [];
   const vals: unknown[] = [];
@@ -191,7 +196,7 @@ export async function updateUser(ctx: Ctx, token: unknown, userId: unknown, data
   if (data.role !== undefined) put('role', data.role);
   if (data.province !== undefined) put('province', str(data.province, 100) || null);
   if (data.district !== undefined) put('district', str(data.district, 100) || null);
-  if (data.school_id !== undefined) put('school_id', (await schoolRef(ctx, data.school_id)) || null);
+  if (data.school_id !== undefined) put('school_id', schoolId);
   if (data.affiliation_id !== undefined) put('affiliation_id', (await affRef(ctx, data.affiliation_id)) || null);
   if (data.email !== undefined) put('email', str(data.email, 200) || null);
   if (data.phone !== undefined) put('phone', str(data.phone, 20) || null);
@@ -229,7 +234,7 @@ const SCHOOL_PUBLIC_FIELDS = ['id', 'school_code', 'name', 'province', 'district
 
 export async function getSchools(ctx: Ctx, token: unknown) {
   const s = await requireAuth(ctx, token);
-  const all = (await loadSchools(ctx.db)).map((x) => ({ ...x, place_type: placeTypeOf(x) }));
+  const all = (await schoolsFor(ctx.db, s, ctx.waitUntil)).map((x) => ({ ...x, place_type: placeTypeOf(x) }));
   if (s.role === 'admin') return all;
   return all
     .filter((x) => x.active)

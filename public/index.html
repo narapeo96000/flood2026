@@ -26,6 +26,9 @@
 </header>
 
 <main>
+  <!-- สถานะคำขอ SOS ล่าสุดของเครื่องนี้ (ทุกเมนู) -->
+  <div id="sos-status" role="status" aria-live="polite" hidden></div>
+
   <!-- เมนู 1: รายงานสถานการณ์น้ำท่วม (หน้าแรก) -->
   <section id="page-report" class="page">
     <!-- ประกาศเตือนภัย: ข้อความวิ่งบนสุด แตะเพื่อดูรายละเอียด -->
@@ -34,6 +37,7 @@
       <div class="ticker-viewport" aria-live="polite"><div class="ticker-track" id="ticker-track"><span>กำลังโหลด…</span></div></div>
     </div>
     <div id="alerts" class="alerts-detail" hidden></div>
+    <button id="sos-btn-top" class="sos-bar" type="button" data-track="sos_open"><b>SOS</b><span>ขอความช่วยเหลือฉุกเฉิน</span></button>
     <div class="sit-head">
       <h2>รายงานสถานการณ์น้ำท่วม สถานศึกษา/ศูนย์เด็กเล็ก/ศาสนสถาน <small>จ.นราธิวาส</small></h2>
       <small id="flood-time" class="muted"></small>
@@ -64,6 +68,7 @@
       <label><input type="checkbox" id="lyr-me" checked> ตำแหน่งฉัน</label>
     </div>
     <div id="map"></div>
+    <p id="flood-nopin" class="muted"></p>
     <div class="legend">
       <span><img class="fl-lg" src="/icons/flood-severe.svg" alt="">ท่วมหนัก ≥60 ซม.</span>
       <span><img class="fl-lg" src="/icons/flood-risk.svg" alt="">เสี่ยง 30–59 ซม.</span>
@@ -235,7 +240,7 @@
         <a id="about-support-btn" class="btn small ghost" hidden target="_blank" rel="noopener"></a>
       </section>
 
-      <p class="about-foot muted"><span id="about-ver"></span><span id="about-src"></span><a href="#settings" id="cookie-settings">ตั้งค่าคุกกี้</a> <a class="admin-btn" href="/admin" rel="nofollow">🛠️ สำหรับผู้ดูแลระบบ</a></p>
+      <p class="about-foot muted"><span id="about-ver"></span><span id="about-src"></span><a href="#settings" id="cookie-settings">ตั้งค่าคุกกี้</a> · <a href="/privacy.html">ความเป็นส่วนตัว</a> <a class="admin-btn" href="/admin" rel="nofollow">🛠️ สำหรับผู้ดูแลระบบ</a></p>
     </div>
   </section>
 </main>
@@ -261,11 +266,12 @@
       <div id="needs" class="chips"></div>
     </fieldset>
     <label>รายละเอียด / จุดสังเกต <textarea name="note" rows="2" maxlength="500"></textarea></label>
+    <p id="sos-err" class="form-err" role="alert" hidden></p>
     <div class="row gap">
       <button type="submit" class="btn danger big" value="send">ส่งขอความช่วยเหลือ</button>
       <button type="button" class="btn ghost" id="sos-cancel">ยกเลิก</button>
     </div>
-    <p class="muted">หากเร่งด่วนถึงชีวิต โทร <a href="tel:1669">1669</a> หรือ <a href="tel:191">191</a> ทันที</p>
+    <p class="muted">หากเร่งด่วนถึงชีวิต โทร <a href="tel:1669">1669</a> หรือ <a href="tel:191">191</a> ทันที<br>ข้อมูลนี้ใช้เพื่อช่วยเหลือท่านเท่านั้น และลบอัตโนมัติเมื่อครบ 90 วัน <a href="/privacy.html" target="_blank" rel="noopener">ความเป็นส่วนตัว</a></p>
   </form>
 </dialog>
 

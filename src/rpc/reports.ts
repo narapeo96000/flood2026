@@ -1,7 +1,7 @@
 /* รายงานน้ำท่วม ความเสียหาย และรูปภาพ (ReportService.gs + DamageService.gs) */
 import {
   type Ctx, type S, PLACE_TYPES, DEFAULT_PLACE_TYPE, REPORT_STATUSES, SCHOOL_STATUS_VALUES, WORSHIP_STATUS_VALUES,
-  PUBLIC_CAN_REPORT, addNotification, affOf, assertReportAccess, blank, canReadReport, creatorId, fail, getReportRaw, isReligious, loadReports,
+  PUBLIC_CAN_REPORT, addNotification, affOf, assertReportAccess, blank, canApprove, canReadReport, creatorId, fail, getReportRaw, isReligious, loadReports,
   norm, normSchoolCode, parseCoords, placeTypeOf, r2, rateTake, reportToClient, requireAuth, requireRole, statusOf,
   statusValuesFor, str, toNum, todayTH, validDate, ymd,
 } from './core';
@@ -53,6 +53,8 @@ function sanitizeReport(data: any, partial: boolean) {
   }
   if (out.flood_start && out.flood_end && out.flood_end < out.flood_start) err = 'วันสิ้นสุดน้ำท่วมต้องไม่ก่อนวันเริ่ม';
   if (out.report_date && out.report_date > todayTH(1)) err = 'วันที่รายงานต้องไม่เป็นวันในอนาคต';
+  if (out.flood_start && out.flood_start > todayTH(1)) err = 'วันเริ่มน้ำท่วมต้องไม่เป็นวันในอนาคต';
+  if (!partial && out.report_date && out.report_date < todayTH(-366)) err = 'วันที่รายงานย้อนหลังเกิน 1 ปี กรุณาตรวจสอบปี พ.ศ./ค.ศ.';
 
   if (has('school_id')) out.school_id = norm(data.school_id).slice(0, 64);
   if (has('place_type')) {
@@ -193,18 +195,26 @@ export async function createReport(ctx: Ctx, token: unknown, data: any) {
       return { success: false, message: 'มีการส่งรายงานจากผู้ใช้ทั่วไปจำนวนมากในขณะนี้ กรุณาลองใหม่ภายหลัง หรือเข้าสู่ระบบเพื่อรายงาน' };
     }
   }
+  // กดบันทึกซ้ำ/ลองใหม่หลังสัญญาณหลุด: รหัสเดิม = รายงานเดิม ไม่สร้างซ้ำ
+  const clientId = /^[0-9a-f-]{36}$/i.test(norm(data?.client_id)) ? norm(data.client_id) : null;
+  const sameClient = async () => {
+    const old = clientId ? await ctx.db.prepare('SELECT id, reporter_id FROM reports WHERE client_id = ?').bind(clientId).first<any>() : null;
+    return old && norm(old.reporter_id) === creatorId(s) ? { success: true, reportId: String(old.id), duplicate: true } : null;
+  };
+  const dup = await sameClient();
+  if (dup) return dup;
   const clean = sanitizeReport(data, false);
   if (clean.error) return { success: false, message: clean.error };
   const v = clean.values;
   await applySchool(ctx, v);
-  if (!v.school_id && !isPublic && norm(v.school_name)) await ensureUnit(ctx, s, v);   // ไม่พบในทะเบียน → เพิ่มให้ พร้อมรหัสอัตโนมัติ
+  if (!norm(v.school_name)) return { success: false, message: 'กรุณาระบุชื่อหน่วยงาน (' + placeTypeOf(v) + ')' };
+  if (!v.school_id && !isPublic) await ensureUnit(ctx, s, v);   // ไม่พบในทะเบียน → เพิ่มให้ พร้อมรหัสอัตโนมัติ
   if (v.teaching_status && !statusValuesFor(v).includes(v.teaching_status)) {
     return { success: false, message: 'สถานะไม่ถูกต้องสำหรับ' + placeTypeOf(v) + ' (เลือกได้: ' + statusValuesFor(v).join(' / ') + ')' };
   }
   const religious = isReligious(v);
   if (!v.province) return { success: false, message: 'กรุณาระบุจังหวัด' };
   if ((isPublic || religious) && !v.reporter_name) return { success: false, message: 'กรุณาระบุชื่อผู้รายงาน' };
-  if (religious && !v.school_name) return { success: false, message: 'กรุณาระบุชื่อ' + placeTypeOf(v) };
 
   const id = crypto.randomUUID();
   v.id = id;
@@ -216,11 +226,14 @@ export async function createReport(ctx: Ctx, token: unknown, data: any) {
   v.created_at = new Date().toISOString();
   if (v.school_id && !(await ctx.db.prepare('SELECT 1 FROM schools WHERE id = ?').bind(v.school_id).first())) v.school_id = '';
 
+  if (clientId) v.client_id = clientId;
+
   const cols = Object.keys(v);
-  await ctx.db
-    .prepare(`INSERT INTO reports (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`)
+  const ins = await ctx.db
+    .prepare(`INSERT INTO reports (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')}) ON CONFLICT DO NOTHING`)
     .bind(...cols.map((k) => nul(v[k])))
     .run();
+  if (!ins.meta.changes) return (await sameClient()) || { success: false, message: 'บันทึกไม่สำเร็จ กรุณาลองใหม่' };
   await addNotification(ctx.db, 'new_report', 'รายงานใหม่จาก ' + (v.school_name || '-') + ' (' + v.province + ')', 'admin', v.province, id);
   await pushReport(ctx, id, 'new', v);
   return { success: true, reportId: id };
@@ -302,15 +315,20 @@ export async function deleteReport(ctx: Ctx, token: unknown, reportId: unknown) 
 }
 
 export async function approveReport(ctx: Ctx, token: unknown, reportId: unknown, status: unknown) {
-  const s = await requireRole(ctx, token, ['admin']);
+  const s = await requireRole(ctx, token, ['admin', 'province', 'district']);
   const st = norm(status);
   if (!REPORT_STATUSES.includes(st)) return { success: false, message: 'สถานะไม่ถูกต้อง' };
   const r = await getReportRaw(ctx.db, reportId);
   if (!r) return { success: false, message: 'ไม่พบรายงาน' };
+  if (!canApprove(s, r)) return { success: false, message: 'รับเรื่องได้เฉพาะรายงานในพื้นที่รับผิดชอบ และต้องไม่ใช่รายงานที่ท่านบันทึกเอง' };
   await ctx.db
     .prepare('UPDATE reports SET status = ?, approved_by = ?, approved_at = ?, updated_at = ? WHERE id = ?')
     .bind(st, s.fullname, new Date().toISOString(), new Date().toISOString(), r.id)
     .run();
+  // ทะเบียนยังไม่มีพิกัด → เติมจากรายงานที่ตรวจรับแล้ว (ไม่ทับค่าเดิม)
+  if (st === 'approved' && r.school_id && typeof r.lat === 'number' && typeof r.lng === 'number' && r.lat && r.lng) {
+    await ctx.db.prepare('UPDATE schools SET lat = ?, lng = ? WHERE id = ? AND (lat IS NULL OR lng IS NULL OR lat = 0 OR lng = 0)').bind(r.lat, r.lng, r.school_id).run();
+  }
   if (st === 'approved' && norm(r.status) !== 'approved') await pushReport(ctx, String(r.id), 'approved', r);
   const rid = norm(r.reporter_id);
   if (rid && !rid.startsWith('public:') && st !== 'pending') {

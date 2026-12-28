@@ -85,7 +85,8 @@ export function validDate(v: unknown): string | null {
   const s = norm(v);
   if (!s) return '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
-  return isNaN(new Date(s + 'T00:00:00Z').getTime()) ? null : s;
+  const d = new Date(s + 'T00:00:00Z');
+  return isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s ? null : s;   // 2026-02-31 → ไม่ถูกต้อง
 }
 
 export function placeTypeOf(r: any) {
@@ -251,7 +252,8 @@ export function isOwner(s: S, r: any) {
   if (rid === creatorId(s)) return true;
   return s.userId !== 'public' && rid === norm(s.username);
 }
-export function canSeeReport(s: S, r: any) {
+/** อยู่ในพื้นที่/หน่วยงานที่รับผิดชอบตามบทบาท (ใช้กับยอดสรุปและการรับเรื่อง) */
+export function inScope(s: S, r: any) {
   switch (s.role) {
     case 'admin':
       return true;
@@ -269,7 +271,11 @@ export function canSeeReport(s: S, r: any) {
       return false;
   }
 }
-export const scopeReports = (s: S, list: any[]) => list.filter((r) => canSeeReport(s, r));
+/** ผู้สร้างรายงานเห็นรายงานของตนเสมอ ไม่ว่าบทบาทใด */
+export const canSeeReport = (s: S, r: any) => inScope(s, r) || isOwner(s, r);
+export const scopeReports = (s: S, list: any[]) => list.filter((r) => inScope(s, r));
+/** รับเรื่อง/ไม่รับ: admin ทุกฉบับ · จังหวัด/อำเภอเฉพาะพื้นที่ตน และไม่ใช่รายงานที่ตนสร้างเอง */
+export const canApprove = (s: S, r: any) => s.role === 'admin' || (['province', 'district'].includes(s.role) && inScope(s, r) && !isOwner(s, r));
 export const isPublicVisible = (r: any) => norm(r.status) === 'approved';
 export const canReadReport = (s: S, r: any) => canSeeReport(s, r) || (s.userId === 'public' && PUBLIC_DASHBOARD && isPublicVisible(r));
 
@@ -293,6 +299,7 @@ export function reportRow(row: any) {
   o.image_folder_id = o.legacy_image_folder_id;
   delete o.legacy_image_folder_id;
   delete o.updated_at;
+  delete o.client_id;
   return o;
 }
 export async function loadReports(db: D1Database): Promise<any[]> {
@@ -310,7 +317,7 @@ export async function assertReportAccess(ctx: Ctx, s: S, reportId: unknown, mode
   if (!canSeeReport(s, r)) throw fail('ACCESS_DENIED');
   if (mode === 'write') {
     if (s.userId === 'public' && !PUBLIC_CAN_REPORT) throw fail('LOGIN_REQUIRED');
-    if (!WRITE_ROLES.includes(s.role)) throw fail('ACCESS_DENIED');
+    if (!WRITE_ROLES.includes(s.role) && !isOwner(s, r)) throw fail('ACCESS_DENIED');
     if (s.role !== 'admin' && LOCKED_STATUSES.includes(norm(r.status))) throw fail('REPORT_LOCKED');
   }
   return r;
@@ -318,6 +325,18 @@ export async function assertReportAccess(ctx: Ctx, s: S, reportId: unknown, mode
 export async function loadSchools(db: D1Database): Promise<any[]> {
   const { results } = await db.prepare('SELECT * FROM schools').all();
   return results.map((x: any) => ({ ...blank(x), active: x.active !== 0 && x.active !== '0' }));
+}
+const SCHOOLS_KEY = 'https://flood2026.internal/schools-v1';
+/** ทะเบียนหน่วยงาน (2,000+ แถว) ผ่าน edge cache 5 นาที ลดการอ่าน D1 เมื่อมีผู้ใช้พร้อมกันมาก · admin อ่านสดเสมอ */
+export async function schoolsFor(db: D1Database, s?: S | null, waitUntil?: (p: Promise<unknown>) => void): Promise<any[]> {
+  if (s && s.role === 'admin') return loadSchools(db);
+  const cache = (caches as any).default as Cache;
+  const hit = await cache.match(SCHOOLS_KEY).catch(() => undefined);
+  if (hit) return hit.json();
+  const list = await loadSchools(db);
+  const put = cache.put(SCHOOLS_KEY, new Response(JSON.stringify(list), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=300' } })).catch(() => {});
+  if (waitUntil) waitUntil(put); else await put;
+  return list;
 }
 export async function loadDamages(db: D1Database): Promise<any[]> {
   const { results } = await db.prepare('SELECT report_id, damage_type, total_price FROM damages').all();

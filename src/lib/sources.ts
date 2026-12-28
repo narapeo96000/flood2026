@@ -49,10 +49,13 @@ async function getJson(url: string) {
 }
 
 export async function fetchWater(env: Env): Promise<WaterStation[]> {
-  const j = await getJson(`${TW}/waterlevel_load?province_code=${env.PROVINCE_CODE}`);
+  return parseWater(await getJson(`${TW}/waterlevel_load?province_code=${env.PROVINCE_CODE}`), env.PROVINCE_CODE);
+}
+
+export function parseWater(j: any, code: string): WaterStation[] {
   const rows: any[] = j?.waterlevel_data?.data ?? [];
   return rows
-    .filter((x) => x?.geocode?.province_code === env.PROVINCE_CODE && x?.station)
+    .filter((x) => x?.geocode?.province_code === code && x?.station)
     .map((x) => ({
       id: x.station.id,
       name: x.station.tele_station_name?.th ?? '',
@@ -73,10 +76,13 @@ export async function fetchWater(env: Env): Promise<WaterStation[]> {
 }
 
 export async function fetchRain(env: Env): Promise<RainStation[]> {
-  const j = await getJson(`${TW}/rain_24h?province_code=${env.PROVINCE_CODE}`);
+  return parseRain(await getJson(`${TW}/rain_24h?province_code=${env.PROVINCE_CODE}`), env.PROVINCE_CODE);
+}
+
+export function parseRain(j: any, code: string): RainStation[] {
   const rows: any[] = j?.data ?? [];
   return rows
-    .filter((x) => x?.geocode?.province_code === env.PROVINCE_CODE && x?.station)
+    .filter((x) => x?.geocode?.province_code === code && x?.station)
     .map((x) => ({
       id: x.station.id,
       name: x.station.tele_station_name?.th ?? '',
@@ -124,14 +130,25 @@ async function createAutoAlert(env: Env, level: string, title: string, message: 
 }
 
 /** ตรวจข้อมูลล่าสุดแล้วออกประกาศอัตโนมัติ (มีช่วงพักกันแจ้งซ้ำ) */
+const fresh = (time: unknown) => Date.now() - Date.parse(String(time ?? '').slice(0, 16).replace(' ', 'T') + ':00+07:00') < 3 * 3600 * 1000;
+
+/** รับข้อมูล ThaiWater ดิบจากตัวส่งต่อ (Apps Script) เพราะ สสน. ตอบ 429 เมื่อเรียกจาก Cloudflare โดยตรง */
+export async function ingestThaiwater(env: Env, body: any) {
+  const at = new Date().toISOString();
+  const water = parseWater(body?.water, env.PROVINCE_CODE), rain = parseRain(body?.rain, env.PROVINCE_CODE);
+  if (water.length) await cachePut(env.DB, 'data:water', { updated_at: at, stations: water });
+  if (rain.length) await cachePut(env.DB, 'data:rain', { updated_at: at, stations: rain });
+  await checkAutoAlerts(env, water, rain);
+  return { ok: water.length + rain.length > 0, water: water.length, rain: rain.length };
+}
+
 export async function checkAutoAlerts(env: Env, water: WaterStation[], rain: RainStation[]) {
   const setting = await env.DB.prepare("SELECT value FROM settings WHERE key = 'auto_alerts'").first<{ value: string }>();
   if (setting?.value === 'off') return;
 
   for (const s of water) {
     if (s.percent == null) continue;
-    const isFresh = Date.now() - Date.parse(s.time.replace(' ', 'T') + ':00+07:00') < 3 * 3600 * 1000;
-    if (!isFresh) continue;
+    if (!fresh(s.time)) continue;
     const where = `${s.name} ต.${s.subdistrict} อ.${s.district}${s.river ? ' (' + s.river + ')' : ''}`;
     if (s.percent >= WATER_SEVERE_PCT && (await cooldown(env.DB, `w5:${s.id}`, 6))) {
       await createAutoAlert(
@@ -155,7 +172,7 @@ export async function checkAutoAlerts(env: Env, water: WaterStation[], rain: Rai
   // ฝนหนักมาก: รวมเป็นรายอำเภอ
   const byDistrict = new Map<string, RainStation>();
   for (const r of rain) {
-    if ((r.rain_24h ?? 0) < RAIN_HEAVY_MM) continue;
+    if ((r.rain_24h ?? 0) < RAIN_HEAVY_MM || !fresh(r.time)) continue;
     const cur = byDistrict.get(r.district);
     if (!cur || (r.rain_24h ?? 0) > (cur.rain_24h ?? 0)) byDistrict.set(r.district, r);
   }
@@ -221,3 +238,19 @@ export const DISTRICT_CENTERS: { district: string; lat: number; lng: number }[] 
   { district: 'จะแนะ', lat: 6.08, lng: 101.66 },
   { district: 'เจาะไอร้อง', lat: 6.23, lng: 101.81 },
 ];
+
+const distKm = (lat: number, lng: number, c: { lat: number; lng: number }) =>
+  Math.hypot(c.lat - lat, (c.lng - lng) * Math.cos((lat * Math.PI) / 180)) * 111;
+
+/** อำเภอที่ศูนย์กลางใกล้ที่สุด (ไกลเกิน 30 กม. = ไม่ทราบ) */
+export function nearestDistrict(lat: number, lng: number): string {
+  const [best] = DISTRICT_CENTERS.map((c) => ({ d: c.district, km: distKm(lat, lng, c) })).sort((a, b) => a.km - b.km);
+  return best.km < 30 ? best.d : '';
+}
+
+/** อำเภอที่อาจเป็นเจ้าของพื้นที่ (รอยต่ออำเภอ): ใช้ให้เจ้าหน้าที่อำเภอข้างเคียงเห็น SOS ด้วย */
+export function possibleDistricts(lat: number, lng: number): string[] {
+  const list = DISTRICT_CENTERS.map((c) => ({ d: c.district, km: distKm(lat, lng, c) })).sort((a, b) => a.km - b.km);
+  const max = list[0].km * 1.6 + 3;
+  return list.filter((x) => x.km <= max).map((x) => x.d);
+}

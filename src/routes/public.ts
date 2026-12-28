@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { cacheGet } from '../lib/cache';
-import { enqueuePush, parsePrefs, processPushJobs } from '../lib/push';
+import { enqueuePush, parsePrefs, processPushJobs, sosDeviceCount } from '../lib/push';
 import { clientIp, newId, num, rateLimit, sha256Hex, str } from '../lib/util';
 import { readSession } from '../lib/auth';
-import { DISTRICT_CENTERS, type RainStation, type WaterStation } from '../lib/sources';
+import { nearestDistrict, type RainStation, type WaterStation } from '../lib/sources';
+import { rateTake } from '../rpc/core';
 import { publicFloodSummary } from '../rpc/dash';
 import { readAbout } from '../lib/about';
 
@@ -218,19 +219,6 @@ pub.get('/tmd-sat/:name', async (c) => {
 
 const NEEDS = ['อพยพ', 'ติดอยู่ในบ้าน', 'ผู้ป่วย/ผู้สูงอายุ', 'เด็กเล็ก', 'อาหาร/น้ำดื่ม', 'ยารักษาโรค', 'ไฟฟ้าดูด/ไฟไหม้', 'ดินถล่ม'];
 
-function nearestDistrict(lat: number, lng: number, stations: { lat: number; lng: number; district: string }[]) {
-  let best = '';
-  let bestD = Infinity;
-  for (const s of stations) {
-    const d = (s.lat - lat) ** 2 + ((s.lng - lng) * Math.cos((lat * Math.PI) / 180)) ** 2;
-    if (d < bestD) {
-      bestD = d;
-      best = s.district;
-    }
-  }
-  return Math.sqrt(bestD) * 111 < 30 ? best : ""; // ไกลจากศูนย์กลางอำเภอเกิน 30 กม. ถือว่าไม่ทราบ
-}
-
 pub.post('/sos', async (c) => {
   const b = await c.req.json<any>().catch(() => ({}));
   const ipHash = (await sha256Hex(clientIp(c.req.raw) + (c.env.SESSION_SECRET ?? ''))).slice(0, 24);
@@ -241,9 +229,6 @@ pub.post('/sos', async (c) => {
     const dup = await c.env.DB.prepare('SELECT id, status FROM sos_requests WHERE client_id = ?').bind(clientId).first();
     if (dup) return c.json({ ok: true, duplicate: true, ...dup });
   }
-  if (!(await rateLimit(c.env.KV, 'sos:' + ipHash, 5, 600))) {
-    return c.json({ error: 'rate_limited', message: 'ส่งคำขอถี่เกินไป หากเร่งด่วนโปรดโทร 1784 หรือ 191' }, 429);
-  }
 
   const lat = num(b.lat, -90, 90);
   const lng = num(b.lng, -180, 180);
@@ -251,38 +236,49 @@ pub.post('/sos', async (c) => {
   if ((lat == null || lng == null) && phone.length < 9) {
     return c.json({ error: 'invalid', message: 'ต้องมีพิกัดหรือเบอร์โทรอย่างน้อยหนึ่งอย่าง' }, 400);
   }
+  // จำกัดต่อผู้ขอ (เบอร์/จุดพิกัด) เป็นหลัก ส่วนต่อ IP ตั้งไว้สูง เพราะเน็ตมือถือและ Wi-Fi ศูนย์พักพิงใช้ IP ร่วมกันหลายคน
+  const who = phone.length >= 9 ? 'p' + phone.slice(-9) : `g${lat?.toFixed(3)},${lng?.toFixed(3)}`;
+  const whoKey = 'sos_who:' + (await sha256Hex(who + (c.env.SESSION_SECRET ?? ''))).slice(0, 24);
+  if (!(await rateTake(c.env.DB, whoKey, 1, 5, 600)) || !(await rateTake(c.env.DB, 'sos_ip:' + ipHash, 1, 150, 600))) {
+    return c.json({ error: 'rate_limited', message: 'ส่งคำขอถี่เกินไป คำขอก่อนหน้าอยู่ในระบบแล้ว หากเร่งด่วนโปรดโทร 1784 หรือ 191' }, 429);
+  }
   const needs = Array.isArray(b.needs) ? b.needs.map(String).filter((x: string) => NEEDS.includes(x)) : [];
   let district = '';
   if (lat != null && lng != null) {
-    district = nearestDistrict(lat, lng, DISTRICT_CENTERS);
+    district = nearestDistrict(lat, lng);
   }
   const s = await readSession(c);
   const id = newId('sos_');
-  await c.env.DB.prepare(
-    `INSERT INTO sos_requests (id, client_id, lat, lng, accuracy_m, phone, name, people_count, needs, note, district, user_id, ip_hash)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  // เวลาที่กดขอจริง (คำขอที่ค้างในเครื่องมาถึงช้าได้) รับเฉพาะช่วง 7 วันย้อนหลัง ไม่เกินเวลาปัจจุบัน
+  const at = Date.parse(str(b.created_at, 40));
+  const requestedAt = Number.isFinite(at) && at > Date.now() - 7 * 864e5 && at <= Date.now() + 60e3 ? new Date(Math.min(at, Date.now())).toISOString() : null;
+  const ins = await c.env.DB.prepare(
+    `INSERT INTO sos_requests (id, client_id, lat, lng, accuracy_m, phone, name, people_count, needs, note, district, user_id, ip_hash, requested_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`
   )
     .bind(
       id, clientId, lat, lng, num(b.accuracy, 0, 100000), phone || null, str(b.name, 100) || null,
       num(b.people_count, 1, 9999), JSON.stringify(needs), str(b.note, 500) || null, district || null,
-      s?.uid ?? null, ipHash
+      s?.uid ?? null, ipHash, requestedAt
     )
     .run();
+  if (!ins.meta.changes) return c.json({ ok: true, duplicate: true, status: 'new' }); // ส่งพร้อมกันจากหน้าเว็บและ service worker
 
   await enqueuePush(c.env, 'sos', {
     title: `🆘 SOS ใหม่${district ? ' อ.' + district : ''}`,
-    body: [needs.join(', '), b.people_count ? `${b.people_count} คน` : '', phone].filter(Boolean).join(' · ') || 'มีผู้ขอความช่วยเหลือ',
+    body: [needs.join(', '), b.people_count ? `${num(b.people_count, 1, 9999) ?? 1} คน` : ''].filter(Boolean).join(' · ') || 'มีผู้ขอความช่วยเหลือ',
     url: '/admin.html#sos',
     tag: id,
     level: 'severe',
   });
+  const devices = await sosDeviceCount(c.env.DB);
   c.executionCtx.waitUntil(processPushJobs(c.env, 30));
-  return c.json({ ok: true, id, status: 'new', district });
+  return c.json({ ok: true, id, status: 'new', district, notified: devices > 0 });
 });
 
 /** ผู้ส่งตรวจสถานะคำขอของตัวเองด้วย client_id */
 pub.get('/sos/status/:clientId', async (c) => {
-  const r = await c.env.DB.prepare('SELECT status, handled_at FROM sos_requests WHERE client_id = ?')
+  const r = await c.env.DB.prepare('SELECT status, handled_at, created_at FROM sos_requests WHERE client_id = ?')
     .bind(c.req.param('clientId').slice(0, 64))
     .first();
   return r ? c.json(r) : c.json({ error: 'not_found' }, 404);
@@ -302,7 +298,6 @@ pub.post('/push/subscribe', async (c) => {
 
   const prefs = parsePrefs(JSON.stringify(b.prefs ?? {}));
   const s = await readSession(c);
-  if (!s) prefs.sos = false; // แจ้งเตือน SOS เฉพาะเจ้าหน้าที่
   await c.env.DB.prepare(
     `INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, user_id, prefs, user_agent)
      VALUES (?, ?, ?, ?, ?, ?, ?)

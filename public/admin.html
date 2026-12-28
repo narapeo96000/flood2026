@@ -63,6 +63,7 @@
         <button type="button" id="sos-reload" class="btn small">รีเฟรช</button>
         <span class="muted" id="sos-updated"></span>
       </div>
+      <div id="sos-warn" class="card warn" role="alert" hidden></div>
       <div id="sos-map"></div>
       <div id="sos-list"></div>
     </section>
@@ -141,7 +142,7 @@
         </div>
         <div class="row gap"><button class="btn" type="submit">บันทึก</button><button class="btn ghost" type="reset">ล้าง</button></div>
       </form>
-      <table class="tbl"><thead><tr><th>ชื่อ</th><th>เบอร์</th><th>อำเภอ</th><th>หมวด</th><th></th></tr></thead><tbody id="hotline-rows"></tbody></table>
+      <div class="tbl-scroll"><table class="tbl"><thead><tr><th>ชื่อ</th><th>เบอร์</th><th>อำเภอ</th><th>หมวด</th><th></th></tr></thead><tbody id="hotline-rows"></tbody></table></div>
     </section>
 
     <!-- ทะเบียนสถานศึกษา -->
@@ -212,7 +213,7 @@
         <h2>ภาพรวม</h2>
         <div id="overview" class="muted">กำลังโหลด…</div>
         <div class="row gap wrap" data-role="admin">
-          <label class="row"><input type="checkbox" id="auto-alerts"> ประกาศเตือนอัตโนมัติจากข้อมูลน้ำ/ฝน <small class="muted">(ทำงานเมื่อได้ API ทางการจาก สสน.)</small></label>
+          <label class="row"><input type="checkbox" id="auto-alerts"> ประกาศเตือนอัตโนมัติจากข้อมูลน้ำ/ฝน <small class="muted">(ใช้ข้อมูลที่ Apps Script ส่งต่อทุก 10 นาที)</small></label>
           <button type="button" id="refresh-now" class="btn small ghost">ดึงเรดาร์ตอนนี้</button>
         </div>
       </div>

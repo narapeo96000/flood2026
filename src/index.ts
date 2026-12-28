@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import type { AppEnv, Env } from './types';
 import { sameOrigin } from './lib/auth';
-import { processPushJobs } from './lib/push';
-import { refreshSources } from './lib/sources';
+import { escalateSos, processPushJobs } from './lib/push';
+import { ingestThaiwater, refreshSources } from './lib/sources';
 import pub from './routes/public';
 import { adminRoutes, authRoutes } from './routes/admin';
 import rpc, { imageRoute } from './rpc';
@@ -72,6 +72,15 @@ app.use('/api/sync/*', async (c, next) => {
 });
 app.get('/api/sync/reports', async (c) => c.json(await syncExport(c.env.DB)));
 
+// ข้อมูลน้ำ/ฝนจาก ThaiWater ที่ Apps Script ส่งต่อมา (legacy/gas/ThaiWaterRelay.gs) → ใช้ออกประกาศเตือนอัตโนมัติ
+app.post('/api/sync/thaiwater', async (c) => {
+  const body = await c.req.json<any>().catch(() => null);
+  if (!body) return c.json({ ok: false, message: 'json' }, 400);
+  const r = await ingestThaiwater(c.env, body);
+  c.executionCtx.waitUntil(processPushJobs(c.env));
+  return c.json(r, r.ok ? 200 : 422);
+});
+
 // ย้ายรูปเดิมจาก Google Drive: สคริปต์ Apps Script (legacy/gas/MigrateImages.gs) ขอรายการโฟลเดอร์ แล้วส่งรูปทีละไฟล์
 app.get('/api/sync/image-folders', async (c) => {
   const { results } = await c.env.DB.prepare(
@@ -135,12 +144,18 @@ export default {
             env.DB.prepare('DELETE FROM sessions WHERE expires_at < ? OR last_seen + idle_sec * 1000 < ?').bind(now, now),
             env.DB.prepare('DELETE FROM counters WHERE expires_at < ?').bind(now),
             env.DB.prepare("DELETE FROM usage_log WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-180 days')"),
+            // SOS เก่ากว่า 90 วัน: ลบข้อมูลส่วนบุคคล เหลือเฉพาะข้อมูลเชิงสถิติ (ตรงกับประกาศใน public/privacy.html)
+            env.DB.prepare(
+              `UPDATE sos_requests SET phone = NULL, name = NULL, note = NULL, lat = NULL, lng = NULL, accuracy_m = NULL, ip_hash = NULL,
+                 user_id = NULL, client_id = NULL, anonymized_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+               WHERE anonymized_at IS NULL AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 days')`
+            ),
           ]);
           await processPushJobs(env);
         })
       );
     } else {
-      ctx.waitUntil(processPushJobs(env));
+      ctx.waitUntil(escalateSos(env).then(() => processPushJobs(env)));
     }
   },
 } satisfies ExportedHandler<Env>;

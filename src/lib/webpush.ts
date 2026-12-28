@@ -90,7 +90,7 @@ export async function sendPush(
   };
   if (opts.topic) headers.Topic = opts.topic.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
   try {
-    const res = await fetch(sub.endpoint, { method: 'POST', headers, body });
+    const res = await fetch(sub.endpoint, { method: 'POST', headers, body, signal: AbortSignal.timeout(10_000) });
     return { ok: res.ok, status: res.status, gone: res.status === 404 || res.status === 410 };
   } catch {
     return { ok: false, status: 0, gone: false };
