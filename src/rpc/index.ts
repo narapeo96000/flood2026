@@ -20,7 +20,7 @@ const FUNCTIONS: Record<string, Fn> = {
   deleteUser: users.deleteUser,
   // ทะเบียน
   getSchools: users.getSchools, checkUnit: users.checkUnit, saveUnit: users.saveUnit, addSchool: users.addSchool, updateSchool: users.updateSchool, deleteSchool: users.deleteSchool,
-  getProvinces: users.getProvinces, addProvince: users.addProvince, updateProvince: users.updateProvince,
+  getProvinces: users.getProvinces, addAffiliation: users.addAffiliation, addProvince: users.addProvince, updateProvince: users.updateProvince,
   deleteProvince: users.deleteProvince, getDistricts: users.getDistricts, addDistrict: users.addDistrict,
   updateDistrict: users.updateDistrict, deleteDistrict: users.deleteDistrict, getAffiliations: users.getAffiliations,
   getSettings: users.getSettings, saveSetting: users.saveSetting,

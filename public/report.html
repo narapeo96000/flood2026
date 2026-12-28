@@ -2349,7 +2349,8 @@
           </div>
           <div id="uf-request" class="form-hint" style="display:none;margin:-4px 0 12px;padding:10px 12px;border-radius:10px;background:rgba(250,204,21,.12);border:1px solid rgba(250,204,21,.4);"></div>
           <div class="form-row">
-            <div class="form-group"><label>สังกัด</label><select id="uf-affiliation" class="form-control"><option value="">-- ไม่ระบุ --</option></select></div>
+            <div class="form-group"><label>สังกัด</label><select id="uf-affiliation" class="form-control" onchange="toggleNewAffiliation()"><option value="">-- ไม่ระบุ --</option></select>
+              <input type="text" id="uf-affiliation-new" class="form-control" maxlength="80" placeholder="ระบุชื่อสังกัด" aria-label="ชื่อสังกัดใหม่" style="display:none;margin-top:8px"></div>
             <div class="form-group"><label>สถานศึกษา/หน่วยงาน</label><select id="uf-school" class="form-control"><option value="">-- ไม่ระบุ --</option></select></div>
           </div>
           <div class="form-row">
@@ -5270,9 +5271,16 @@ function fillUserRefSelects() {
   $('#uf-school').innerHTML = sc;
   var aff = '<option value="">-- ไม่ระบุ --</option>';
   (APP.affiliations || []).forEach(function(a) {
-    aff += '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(a.short_name || a.id) + ' — ' + escapeHtml(a.name) + '</option>';
+    var short = a.short_name || a.id;
+    aff += '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(short === a.name ? a.name : short + ' — ' + a.name) + '</option>';
   });
-  $('#uf-affiliation').innerHTML = aff;
+  $('#uf-affiliation').innerHTML = aff + '<option value="__new">➕ อื่นๆ (ระบุ)</option>';
+  toggleNewAffiliation();
+}
+function toggleNewAffiliation() {
+  var inp = $('#uf-affiliation-new'), on = $('#uf-affiliation').value === '__new';
+  inp.style.display = on ? '' : 'none';
+  if (on) inp.focus(); else inp.value = '';
 }
 
 function closeUserModal() { $('#modal-user').classList.remove('show'); }
@@ -5306,11 +5314,24 @@ function submitUser() {
     return;
   }
 
+  var newAff = data.affiliation_id === '__new' ? $('#uf-affiliation-new').value.trim() : '';
+  if (data.affiliation_id === '__new' && newAff.length < 2) {
+    toast('warning', 'กรุณาระบุชื่อสังกัด');
+    return;
+  }
+
   showLoading('กำลังบันทึก...');
-  var promise = userId
-    ? callServer('updateUser', APP.token, userId, data)
-    : callServer('addUser', APP.token, data);
-  promise.then(function(res) {
+  var ready = !newAff ? Promise.resolve() : callServer('addAffiliation', APP.token, newAff).then(function(r) {
+    if (!r.success) throw new Error(r.message);
+    data.affiliation_id = r.affiliation.id;
+    if (!(APP.affiliations || []).some(function(a) { return a.id === r.affiliation.id; })) APP.affiliations = (APP.affiliations || []).concat([r.affiliation]);
+    fillUserRefSelects();
+    $('#uf-affiliation').value = r.affiliation.id;
+    $('#uf-school').value = data.school_id;
+  });
+  ready.then(function() {
+    return userId ? callServer('updateUser', APP.token, userId, data) : callServer('addUser', APP.token, data);
+  }).then(function(res) {
     Swal.close();
     if (res.success) {
       toast('success', 'บันทึกสำเร็จ');

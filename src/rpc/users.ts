@@ -470,6 +470,18 @@ export async function getAffiliations(ctx: Ctx, token: unknown) {
   return results.map(blank);
 }
 
+/** เพิ่มสังกัดเอง (ตัวเลือก "อื่นๆ (ระบุ)") — ชื่อซ้ำคืนรายการเดิม */
+export async function addAffiliation(ctx: Ctx, token: unknown, name: unknown) {
+  const s = await requireRole(ctx, token, ['admin']);
+  const n = str(name, 80).replace(/\s+/g, ' ').trim();
+  if (n.length < 2) return { success: false, message: 'กรุณาระบุชื่อสังกัด' };
+  const dup = await ctx.db.prepare('SELECT id, name, short_name, province FROM affiliations WHERE name = ?1 OR id = ?1 OR short_name = ?1').bind(n).first<any>();
+  if (dup) return { success: true, affiliation: blank(dup) };
+  await ctx.db.prepare('INSERT INTO affiliations (id, name, sort_order) VALUES (?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM affiliations))').bind(n, n).run();
+  await audit(ctx.db, s.userId, 'affiliation_add', n);
+  return { success: true, affiliation: { id: n, name: n, short_name: '', province: '' } };
+}
+
 // คีย์ที่ระบบใช้ภายใน แก้จากหน้านี้ไม่ได้
 const INTERNAL_SETTINGS = ['schema_version'];
 
