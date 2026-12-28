@@ -42,11 +42,16 @@
     const opt = await fetch('/api/auth/line/options').then((r) => r.json()).catch(() => ({ affiliations: [], districts: [] }));
     for (const a of opt.affiliations || []) f.affiliation_id.add(new Option((a.short_name || a.id) + ' — ' + a.name, a.id));
     for (const d of opt.districts || []) f.district.add(new Option(d, d));
+    const isOther = () => /อื่น\s*ๆ/.test(f.affiliation_id.options[f.affiliation_id.selectedIndex]?.text || '');
+    f.affiliation_id.addEventListener('change', () => { $('#aff-other').hidden = !isOther(); });
 
     f.onsubmit = async (e) => {
       e.preventDefault();
       $('#reg-err').textContent = '';
       const body = Object.fromEntries(new FormData(f).entries());
+      const other = String(body.affiliation_other || '').trim();
+      delete body.affiliation_other;
+      if (other && isOther()) body.note = ('สังกัด: ' + other + (body.note ? ' · ' + body.note : '')).slice(0, 500);
       const btn = f.querySelector('button');
       btn.disabled = true;
       try {

@@ -2029,9 +2029,10 @@
                       <optgroup label="หน่วยงานอื่น">
                         <option value="อว.">อว. — อุดมศึกษา</option>
                         <option value="ตร.">ตร. — โรงเรียนตำรวจตระเวนชายแดน</option>
-                        <option value="อื่นๆ">อื่นๆ</option>
+                        <option value="อื่นๆ">อื่นๆ (ระบุ)</option>
                       </optgroup>
                     </select>
+                    <input type="text" id="rf-affiliation-other" class="form-control" maxlength="100" placeholder="ระบุชื่อสังกัด" aria-label="ระบุชื่อสังกัด" style="display:none;margin-top:8px">
                   </div>
                 </div>
                 <div class="form-group only-religious" id="rf-worship-group">
@@ -2645,9 +2646,21 @@ function onPlaceTypeChange() {
   if (t === 'ศพด.' && aff && !aff.value) aff.value = 'ศพด.';
   if ((t === 'ปอเนาะ' || t === 'ตาดีกา') && aff && (!aff.value || aff.value === 'ศพด.')) aff.value = 'สช. (นอกระบบ)';
 }
+// สังกัด "อื่นๆ (ระบุ)": แสดงช่องพิมพ์ และส่งข้อความที่พิมพ์แทน
+function syncAffiliationOther() {
+  var sel = $('#rf-affiliation'), inp = $('#rf-affiliation-other');
+  if (sel && inp) inp.style.display = sel.value === 'อื่นๆ' ? '' : 'none';
+}
+function reportAffiliation() {
+  var sel = $('#rf-affiliation'), v = sel ? sel.value : '';
+  return v === 'อื่นๆ' ? ($('#rf-affiliation-other').value.trim() || v) : v;
+}
+document.addEventListener('change', function(e) { if (e.target && e.target.id === 'rf-affiliation') syncAffiliationOther(); });
+
 // เปลี่ยนชื่อช่อง และซ่อนช่องที่ไม่เกี่ยวกับวัด/มัสยิด (สังกัด, สถานะการเรียนการสอน)
 function applyPlaceTypeUI() {
   var t = getPlaceType(), ui = PLACE_UI[t];
+  setTimeout(syncAffiliationOther, 0);
   var txt = function(id, v) { var el = $(id); if (el) el.textContent = v; };
   txt('#rf-school-code-label', ui.code);
   txt('#rf-school-name-label', ui.name);
@@ -4517,12 +4530,13 @@ function fillReportForm(r) {
     'school_code', 'lat', 'lng', 'village', 'moo', 'subdistrict'];
   // สังกัดแบบเดิม (เช่น "สพป.") ไม่มีในรายการแล้ว → เพิ่มเป็นตัวเลือกชั่วคราว ไม่ให้ค่าหายตอนบันทึก
   var affSel = $('#rf-affiliation');
+  $('#rf-affiliation-other').value = '';
   if (affSel) {
     var old = affSel.querySelector('optgroup[data-legacy]');
     if (old) old.remove();
     if (r.affiliation && !Array.prototype.some.call(affSel.options, function(o) { return o.value === r.affiliation; })) {
       var g = document.createElement('optgroup');
-      g.label = 'ค่าเดิม (กรุณาเลือกใหม่)'; g.setAttribute('data-legacy', '1');
+      g.label = 'ค่าที่บันทึกไว้'; g.setAttribute('data-legacy', '1');
       var o = document.createElement('option'); o.value = r.affiliation; o.textContent = r.affiliation;
       g.appendChild(o); affSel.insertBefore(g, affSel.firstChild);
     }
@@ -4531,6 +4545,7 @@ function fillReportForm(r) {
     var el = $('#rf-' + f.replace(/_/g, '-'));
     if (el) el.value = (r[f] === undefined || r[f] === null) ? '' : r[f];
   });
+  syncAffiliationOther();
   if (!r.lat && !r.lng) {   // รายงานเก่าที่ไม่มีพิกัด → ใช้พิกัดจากทะเบียนสถานศึกษาเป็นค่าเริ่มต้น
     var sc = (APP.schools || []).filter(function(s) { return String(s.id) === String(r.school_id); })[0] || findSchoolByCode(r.school_code);
     if (sc && num(sc.lat) && num(sc.lng)) { $('#rf-lat').value = sc.lat; $('#rf-lng').value = sc.lng; }
@@ -4714,7 +4729,7 @@ function submitReport() {
     flood_cause: $('#rf-flood-cause') ? $('#rf-flood-cause').value : '',
     place_type: getPlaceType(),
     teaching_status: PLACE_UI[getPlaceType()].teach ? getTeaching() : (PLACE_UI[getPlaceType()].religious ? getWorship() : ''),
-    affiliation: PLACE_UI[getPlaceType()].aff && $('#rf-affiliation') ? $('#rf-affiliation').value : '',
+    affiliation: PLACE_UI[getPlaceType()].aff ? reportAffiliation() : '',
     description: $('#rf-description') ? $('#rf-description').value : '',
     reporter_name: (APP.isPublic || PLACE_UI[getPlaceType()].religious) ? ($('#rf-reporter-name') ? $('#rf-reporter-name').value.trim() : '') : '',
     reporter_phone: (APP.isPublic || PLACE_UI[getPlaceType()].religious) ? ($('#rf-reporter-phone') ? $('#rf-reporter-phone').value.trim() : '') : '',
@@ -5247,7 +5262,8 @@ function showUserModal(userId) {
         setTimeout(function() { $('#uf-district').value = u.district || ''; }, 100);
         $('#uf-email').value = u.email || '';
         $('#uf-active').value = u.status || (String(u.active) === 'true' ? 'active' : 'suspended');
-        $('#uf-affiliation').value = u.affiliation_id || '';
+        $('#uf-affiliation').value = isOtherAff(u.affiliation_id) || u.affiliation_id === 'AFF-OTH' ? $('#uf-affiliation option[data-other]').value : u.affiliation_id || '';
+        toggleNewAffiliation();
         $('#uf-school').value = u.school_id || '';
         $('#uf-phone').value = u.phone || '';
         if (u.request_note) {
@@ -5271,14 +5287,19 @@ function fillUserRefSelects() {
   $('#uf-school').innerHTML = sc;
   var aff = '<option value="">-- ไม่ระบุ --</option>';
   (APP.affiliations || []).forEach(function(a) {
+    if (isOtherAff(a.name)) return;
     var short = a.short_name || a.id;
     aff += '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(short === a.name ? a.name : short + ' — ' + a.name) + '</option>';
   });
-  $('#uf-affiliation').innerHTML = aff + '<option value="__new">➕ อื่นๆ (ระบุ)</option>';
+  var other = (APP.affiliations || []).filter(function(a) { return isOtherAff(a.name); });
+  other = other.filter(function(a) { return a.id === 'อื่นๆ'; })[0] || other[0];
+  $('#uf-affiliation').innerHTML = aff + '<option value="' + escapeHtml(other ? other.id : 'อื่นๆ') + '" data-other="1">อื่นๆ (ระบุ)</option>';
   toggleNewAffiliation();
 }
+function isOtherAff(v) { return String(v || '').replace(/\s+/g, '') === 'อื่นๆ'; }
 function toggleNewAffiliation() {
-  var inp = $('#uf-affiliation-new'), on = $('#uf-affiliation').value === '__new';
+  var sel = $('#uf-affiliation'), opt = sel.options[sel.selectedIndex];
+  var inp = $('#uf-affiliation-new'), on = !!(opt && opt.getAttribute('data-other'));
   inp.style.display = on ? '' : 'none';
   if (on) inp.focus(); else inp.value = '';
 }
@@ -5314,9 +5335,9 @@ function submitUser() {
     return;
   }
 
-  var newAff = data.affiliation_id === '__new' ? $('#uf-affiliation-new').value.trim() : '';
-  if (data.affiliation_id === '__new' && newAff.length < 2) {
-    toast('warning', 'กรุณาระบุชื่อสังกัด');
+  var newAff = $('#uf-affiliation-new').style.display === 'none' ? '' : $('#uf-affiliation-new').value.trim();   // เว้นว่าง = บันทึกเป็น "อื่นๆ"
+  if (newAff && newAff.length < 2) {
+    toast('warning', 'กรุณาระบุชื่อสังกัดให้ครบ');
     return;
   }
 
