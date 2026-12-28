@@ -101,7 +101,10 @@ export async function publicFloodSummary(db: D1Database, province: string) {
   const points = mapPoints(reports, schools)
     .sort((a, b) => b.report_date.localeCompare(a.report_date) || b.water_level_cm - a.water_level_cm)
     .map(({ id, school_code, status, ...m }) => m);
-  return { province: p, stats, registry, points };
+  // จำนวนรายงานตามสถานะ (รอยืนยันนับเป็นตัวเลขเท่านั้น ไม่เปิดเผยรายละเอียดก่อนตรวจสอบ)
+  const inProv = all.filter((r) => !p || norm(r.province) === p);
+  const byStatus = { approved: inProv.filter((r) => norm(r.status) === 'approved').length, pending: inProv.filter((r) => norm(r.status) === 'pending').length };
+  return { province: p, stats, registry, points, byStatus };
 }
 
 function mapPoints(reports: any[], schools: any[]) {

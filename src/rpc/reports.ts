@@ -6,6 +6,7 @@ import {
   statusValuesFor, str, toNum, todayTH, validDate, ymd,
 } from './core';
 
+import { enqueuePush, processPushJobs } from '../lib/push';
 import { findDuplicateName, nextUnitCode } from '../lib/unitcode';
 
 const MAX_IMAGES_PER_REPORT = 20;
@@ -118,6 +119,24 @@ async function ensureUnit(ctx: Ctx, s: S, v: Record<string, any>) {
   v.school_code = code;
 }
 
+/** เข้าคิว Web Push แจ้งรายงานน้ำท่วม (ล้มเหลวไม่กระทบการบันทึกรายงาน) */
+async function pushReport(ctx: Ctx, reportId: string, stage: 'new' | 'approved', r: Record<string, any>) {
+  try {
+    const district = norm(r.district);
+    const payload = {
+      title: stage === 'new' ? '🌊 รายงานน้ำท่วมใหม่ (รอยืนยัน)' : '✅ รายงานน้ำท่วมยืนยันแล้ว',
+      body: `${placeTypeOf(r)} ${norm(r.school_name) || '-'}${district ? ' อ.' + district.replace(/^(อ\.|อำเภอ)\s*/, '') : ''} · ระดับน้ำ ${Number(r.water_level_cm) || 0} ซม.`,
+      url: stage === 'new' ? '/report' : '/#report',
+      tag: 'rp' + reportId.replace(/-/g, '').slice(0, 20) + (stage === 'new' ? 'n' : 'a'),
+      reportId, stage,
+    };
+    await enqueuePush(ctx.env, 'report', payload, district ? [district.replace(/^(อ\.|อำเภอ)\s*/, '')] : []);
+    ctx.waitUntil(processPushJobs(ctx.env));
+  } catch (e) {
+    console.error('report_push', e);
+  }
+}
+
 const nul = (v: unknown) => (v === '' || v === undefined ? null : v);
 
 /* ---------------- อ่านรายงาน ---------------- */
@@ -203,6 +222,7 @@ export async function createReport(ctx: Ctx, token: unknown, data: any) {
     .bind(...cols.map((k) => nul(v[k])))
     .run();
   await addNotification(ctx.db, 'new_report', 'รายงานใหม่จาก ' + (v.school_name || '-') + ' (' + v.province + ')', 'admin', v.province, id);
+  await pushReport(ctx, id, 'new', v);
   return { success: true, reportId: id };
 }
 
@@ -291,6 +311,7 @@ export async function approveReport(ctx: Ctx, token: unknown, reportId: unknown,
     .prepare('UPDATE reports SET status = ?, approved_by = ?, approved_at = ?, updated_at = ? WHERE id = ?')
     .bind(st, s.fullname, new Date().toISOString(), new Date().toISOString(), r.id)
     .run();
+  if (st === 'approved' && norm(r.status) !== 'approved') await pushReport(ctx, String(r.id), 'approved', r);
   const rid = norm(r.reporter_id);
   if (rid && !rid.startsWith('public:') && st !== 'pending') {
     await addNotification(ctx.db, 'status_change', 'รายงานจาก ' + (norm(r.school_name) || '-') + ' ' + (st === 'approved' ? 'รับเรื่องแล้ว' : 'ไม่รับรายงาน'), 'reporter', '', r.id, rid);

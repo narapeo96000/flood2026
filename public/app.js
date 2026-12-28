@@ -407,8 +407,10 @@ function renderFlood() {
   const tc = st.teaching || {};
   $('#flood-time').textContent = f.generated_at ? 'อัปเดต ' + ago(f.generated_at) : '';
   const cell = (v, label, cls = '') => `<div class="stat ${cls}"><b>${fmt(v)}</b><span>${label}</span></div>`;
+  const bs = f.byStatus || {};
   $('#flood-stats').innerHTML =
-    cell(st.totalReports, 'รายงานทั้งหมด') +
+    cell(bs.approved ?? st.totalReports, '✅ ยืนยันแล้ว', 'ok') +
+    cell(bs.pending ?? 0, '⏳ รอยืนยัน', bs.pending ? 'warn' : '') +
     cell(st.severeCount, 'ท่วมหนัก ≥60 ซม.', st.severeCount ? 'bad' : '') +
     cell(st.riskCount, 'เสี่ยง 30–59 ซม.', st.riskCount ? 'warn' : '') +
     cell(tc.closed, 'หยุดทำการสอน', tc.closed ? 'bad' : '') +
@@ -421,7 +423,7 @@ function renderFlood() {
   $('#flood-list').innerHTML = pts.length
     ? pts.slice(0, 15).map((p) => {
         const sv = SEV[p.severity] || SEV.normal;
-        return `<li><span><b>${PLACE_ICON[p.place_type] || '📍'} ${esc(p.school_name)}</b><br><small class="muted">อ.${esc(p.district || '-')} · ${thDateShort(p.report_date)}${p.teaching_status ? ' · ' + esc(p.teaching_status) : ''}</small></span>` +
+        return `<li><span><b>${PLACE_ICON[p.place_type] || '📍'} ${esc(p.school_name)}</b><br><small class="muted">✅ ยืนยันแล้ว · อ.${esc(p.district || '-')} · ${thDateShort(p.report_date)}${p.teaching_status ? ' · ' + esc(p.teaching_status) : ''}</small></span>` +
           `<span class="lvl" style="background:${sv[0]}">${fmt(p.water_level_cm)} ซม.</span></li>`;
       }).join('')
     : '<li><span class="muted">ยังไม่มีรายงานน้ำท่วมในขณะนี้</span></li>';
@@ -482,6 +484,14 @@ function initInfo() {
     b.onclick = () => {
       $$('#page-info .tabs button').forEach((x) => x.classList.toggle('on', x === b));
       $$('#page-info .sub').forEach((s) => (s.hidden = s.id !== 'sub-' + b.dataset.sub));
+      if (b.dataset.sub === 'sat') loadSat(); else satStop();
+      const v = $('#tmdsat-video');
+      if (b.dataset.sub === 'tmdsat') {
+        // โหลดวิดีโอกรมอุตุฯ เมื่อกดครั้งแรก (ไฟล์ราว 3 MB) และโหลดใหม่ทุก 10 นาที
+        const src = v.dataset.src + '?t=' + Math.floor(Date.now() / 600000);
+        if (!v.src.endsWith(src)) { v.src = src; $$('#sub-tmdsat img[data-src]').forEach((i) => (i.src = i.dataset.src)); }
+        v.play().catch(() => {});
+      } else v.pause();
       const f = $(`#sub-${b.dataset.sub} iframe`);
       if (f && !f.src) {
         if (!navigator.onLine) { f.replaceWith(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อดูหน้านี้' })); return; }
@@ -495,6 +505,77 @@ function initInfo() {
 function refreshRadar() {
   const img = $('#radar-img');
   img.src = '/api/radar/nrt.jpg?t=' + Math.floor(Date.now() / 300000);
+}
+
+/* ---------------- ภาพดาวเทียมเคลื่อนไหว (Himawari-9) ---------------- */
+const SAT = { frames: [], ok: [], i: 0, timer: null, playing: true, loadedAt: 0, loading: false };
+const SAT_FMT = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+const satUrl = (t) => '/api/satellite/frame/' + t + '.jpg';
+function satVisible() {
+  return !$('#page-info').hidden && !$('#sub-sat').hidden && document.visibilityState === 'visible';
+}
+function satShow(i) {
+  const n = SAT.frames.length;
+  if (!n) return;
+  SAT.i = (i + n) % n;
+  $('#sat-img').src = satUrl(SAT.frames[SAT.i]);
+  $('#sat-range').value = SAT.i;
+  $('#sat-time').textContent = SAT_FMT.format(new Date(SAT.frames[SAT.i])) + ' น.' + (SAT.i === n - 1 ? ' (ล่าสุด)' : '');
+}
+function satStop() { clearTimeout(SAT.timer); SAT.timer = null; }
+function satStart() {
+  satStop();
+  if (!SAT.playing || SAT.frames.length < 2 || !satVisible()) return;
+  const step = () => {
+    if (!satVisible()) { SAT.timer = null; return; }
+    let j = SAT.i;
+    do { j = (j + 1) % SAT.frames.length; } while (!SAT.ok[j] && j !== SAT.i); // ข้ามเฟรมที่ยังโหลดไม่เสร็จ
+    satShow(j);
+    SAT.timer = setTimeout(step, j === SAT.frames.length - 1 ? 1800 : 450);
+  };
+  SAT.timer = setTimeout(step, 450);
+}
+async function loadSat() {
+  if (SAT.loading) return;
+  if (SAT.frames.length && Date.now() - SAT.loadedAt < 5 * 60 * 1000) { satStart(); return; }
+  if (!navigator.onLine && !SAT.frames.length) { $('#sat-time').textContent = 'ต้องเชื่อมต่ออินเทอร์เน็ต'; return; }
+  SAT.loading = true;
+  try {
+    const r = await fetch('/api/satellite/frames');
+    const d = await r.json();
+    if (!r.ok || !d.frames?.length) throw new Error(d.error || 'no_frames');
+    SAT.frames = d.frames;
+    SAT.ok = d.frames.map(() => false);
+    SAT.loadedAt = Date.now();
+    $('#sat-range').max = SAT.frames.length - 1;
+    const last = SAT.frames.length - 1;
+    // โหลดล่วงหน้าทุกเฟรม เพื่อให้ภาพเคลื่อนไหวลื่น
+    SAT.frames.forEach((t, k) => {
+      const im = new Image();
+      im.onload = () => { SAT.ok[k] = true; };
+      im.src = satUrl(t);
+    });
+    SAT.ok[last] = true;
+    satShow(last);
+    satStart();
+  } catch (e) {
+    $('#sat-time').textContent = 'โหลดภาพดาวเทียมไม่สำเร็จ ลองใหม่ภายหลัง';
+  } finally {
+    SAT.loading = false;
+  }
+}
+function initSat() {
+  const btn = $('#sat-play');
+  btn.onclick = () => {
+    SAT.playing = !SAT.playing;
+    btn.textContent = SAT.playing ? '⏸' : '▶';
+    if (SAT.playing) satStart(); else satStop();
+  };
+  $('#sat-range').oninput = (e) => {
+    SAT.playing = false; btn.textContent = '▶'; satStop();
+    satShow(Number(e.target.value));
+  };
+  document.addEventListener('visibilitychange', () => { if (satVisible()) satStart(); });
 }
 
 /* ---------------- สายด่วน ---------------- */
@@ -638,7 +719,25 @@ function b64ToBytes(s) {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 function prefs() {
-  return { alerts: $('#pref-alerts').checked, districts: $$('#pref-districts .chip.on').map((b) => b.dataset.v) };
+  const p = { alerts: $('#pref-alerts').checked, districts: $$('#pref-districts .chip.on').map((b) => b.dataset.v) };
+  const box = $('#pref-reports');
+  if (box.dataset.set) p.reports = box.checked;   // ยังไม่เคยเลือกเอง → ให้เซิร์ฟเวอร์ใช้ค่าเริ่มต้นตามบทบาท
+  return p;
+}
+const REPORT_STAFF = ['admin', 'affiliation', 'province', 'district', 'school'];
+async function initReportPref(saved) {
+  const box = $('#pref-reports');
+  if (typeof saved.reports === 'boolean') { box.checked = saved.reports; box.dataset.set = '1'; }
+  try {
+    const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    const user = r.ok ? (await r.json()).user : null;
+    if (user && REPORT_STAFF.includes(user.role)) {
+      $('#pref-reports-hint').textContent = 'แจ้งเมื่อมีผู้บันทึกรายงานใหม่ในพื้นที่รับผิดชอบ และเมื่อรายงานได้รับการยืนยัน';
+      if (!box.dataset.set) box.checked = true;
+    }
+  } catch {}
+  // ผูกการสมัครรับกับบัญชีที่ล็อกอินอยู่ตอนนี้
+  if (Notification?.permission === 'granted') { const s = await currentSub(); if (s) saveSub(s).catch(() => {}); }
 }
 async function currentSub() {
   const reg = await navigator.serviceWorker?.ready;
@@ -699,6 +798,12 @@ function initSettings() {
   const onChange = async () => { store.set('push:prefs', prefs()); const s = await currentSub(); if (s) saveSub(s).catch(() => {}); };
   $$('#pref-districts .chip').forEach((b) => (b.onclick = () => { b.classList.toggle('on'); onChange(); }));
   $('#pref-alerts').onchange = onChange;
+  $('#pref-reports').onchange = (e) => {
+    e.target.dataset.set = '1';
+    onChange();
+    if (e.target.checked && 'Notification' in window && Notification.permission !== 'granted') enablePush();
+  };
+  if ('Notification' in window) initReportPref(saved);
   $('#push-on').onclick = enablePush;
   $('#push-off').onclick = disablePush;
   $('#me-name').value = store.get('me:name', '') || '';
@@ -727,7 +832,7 @@ function route() {
   });
   if (valid === 'report') { initMap(); loadFloodSummary(); }
   if (valid === 'home') loadShelters();
-  if (valid === 'info') refreshRadar();
+  if (valid === 'info') { refreshRadar(); loadSat(); } else { satStop(); $('#tmdsat-video')?.pause(); }
   if (valid === 'settings') renderPush();
   scrollTo(0, 0);
 }
@@ -823,6 +928,7 @@ async function main() {
   addEventListener('offline', netStatus);
   renderAlerts(); renderHotlines(); renderWater(); renderRain();
   initInfo();
+  initSat();
   initSettings();
   startClock();
   renderAbout();

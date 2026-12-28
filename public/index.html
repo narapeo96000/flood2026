@@ -124,11 +124,33 @@
   <!-- เรดาร์และข้อมูล -->
   <section id="page-info" class="page" hidden>
     <div class="tabs" role="tablist">
-      <button type="button" data-sub="radar" class="on">เรดาร์ฝน</button>
+      <span class="tab-group">ภาพดาวเทียม (<button type="button" data-sub="sat" class="on">Himawari‑9 NASA</button>|<span class="nw"><button type="button" data-sub="tmdsat">กรมอุตุนิยมวิทยา</button>)</span></span>
+      <button type="button" data-sub="radar">เรดาร์ฝน</button>
       <button type="button" data-sub="nf-map">ระดับน้ำชายแดนใต้</button>
       <button type="button" data-sub="nf-route">เส้นทางน้ำท่วม</button>
     </div>
-    <div id="sub-radar" class="sub">
+    <div id="sub-sat" class="sub">
+      <p class="muted">ภาพดาวเทียม Himawari-9 อินฟราเรด ย้อนหลัง 3 ชั่วโมง (ทุก 10 นาที)</p>
+      <div class="sat-view">
+        <img id="sat-img" alt="ภาพดาวเทียมเคลื่อนไหว ภาคใต้ตอนล่าง">
+        <span id="sat-pin" class="sat-pin" title="นราธิวาส">นราธิวาส</span>
+        <span id="sat-time" class="sat-time">กำลังโหลด…</span>
+      </div>
+      <div class="sat-ctl">
+        <button type="button" id="sat-play" class="btn" aria-label="หยุด/เล่น">⏸</button>
+        <input type="range" id="sat-range" min="0" max="0" value="0" aria-label="เลือกเวลา">
+      </div>
+      <p class="sat-legend muted">สีเขียว→แดง→ขาว = ยอดเมฆสูงและเย็นจัด (โอกาสฝนตกหนัก) · สีเทา = เมฆบาง/ไม่มีเมฆ</p>
+      <p class="src">ที่มา: NASA GIBS / JMA Himawari-9 (ภาพช้ากว่าเวลาจริงประมาณ 30–60 นาที)</p>
+    </div>
+    <div id="sub-tmdsat" class="sub" hidden>
+      <p class="muted">ภาพดาวเทียมกรมอุตุนิยมวิทยา อุณหภูมิยอดเมฆ ประเทศไทยและใกล้เคียง (ภาพเคลื่อนไหว)</p>
+      <video id="tmdsat-video" class="tmdsat-video" data-src="/api/tmd-sat/loop.mp4" autoplay loop muted playsinline preload="none"></video>
+      <img class="tmdsat-legend" data-src="/api/tmd-sat/legend.png" alt="แถบสีอุณหภูมิยอดเมฆ">
+      <p class="sat-legend muted">สีน้ำเงิน→ชมพู→ม่วง = ยอดเมฆสูงและเย็นจัด (โอกาสฝนตกหนัก) · สีเทา/ขาว = เมฆบาง</p>
+      <p class="src">ที่มา: <a href="http://www.sattmet.tmd.go.th/satmet/mergesat.html" target="_blank" rel="noopener">ฝ่ายอุตุนิยมวิทยาดาวเทียม กรมอุตุนิยมวิทยา</a> / JMA</p>
+    </div>
+    <div id="sub-radar" class="sub" hidden>
       <p class="muted">เรดาร์ตรวจอากาศนราธิวาส รัศมี 240 กม. (กรมอุตุนิยมวิทยา) <span id="radar-time"></span></p>
       <img id="radar-img" alt="ภาพเรดาร์ฝนนราธิวาส" src="/api/radar/nrt.jpg">
       <p><a href="https://weather.tmd.go.th/nrtloop.php" target="_blank" rel="noopener">ดูภาพเคลื่อนไหว (เว็บกรมอุตุฯ)</a> ·
@@ -161,6 +183,8 @@
         กดปุ่ม <b>แชร์</b> (สี่เหลี่ยมมีลูกศรขึ้น) → <b>เพิ่มไปยังหน้าจอโฮม</b> → เปิดแอปจากไอคอน แล้วกลับมาหน้านี้
       </div>
       <label class="row"><input type="checkbox" id="pref-alerts" checked> รับประกาศเตือนภัย</label>
+      <label class="row"><input type="checkbox" id="pref-reports"> แจ้งเตือนรายงานน้ำท่วม (popup)</label>
+      <p class="muted" id="pref-reports-hint">แจ้งเมื่อมีรายงานได้รับการยืนยันแล้ว</p>
       <p class="muted">อำเภอที่ต้องการรับแจ้งเตือน (ไม่เลือก = ทั้งจังหวัด)</p>
       <div id="pref-districts" class="chips"></div>
       <div class="row gap">

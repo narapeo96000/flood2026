@@ -126,6 +126,94 @@ pub.get('/radar/nrt.jpg', async (c) => {
   });
 });
 
+/* ---------- ภาพดาวเทียม Himawari-9 (NASA GIBS) ---------- */
+
+const SAT_LAYER = 'Himawari_AHI_Band13_Clean_Infrared';
+const SAT_BBOX = '2.5,97.5,10.5,106.5'; // lat/lon ภาคใต้ตอนล่าง–มาเลเซีย (WMS 1.3.0 EPSG:4326 = miny,minx,maxy,maxx)
+const SAT_STEP = 10 * 60_000;
+const SAT_FRAMES = 18; // 3 ชั่วโมงล่าสุด
+const SAT_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d0:00Z$/;
+
+/** รายการเวลาภาพที่ NASA มีแล้ว (ล่าสุด 3 ชม.) */
+pub.get('/satellite/frames', async (c) => {
+  const cacheKey = new Request('https://cache.local/satellite/frames');
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+  const now = Date.now();
+  const from = new Date(now - 8 * 3600_000).toISOString().slice(0, 13) + ':00:00Z';
+  const to = new Date(now + 3600_000).toISOString().slice(0, 13) + ':00:00Z';
+  const url = `https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/1.0.0/${SAT_LAYER}/default/2km/all/${from}--${to}.xml`;
+  const res = await fetch(url, { cf: { cacheTtl: 0 } });
+  if (!res.ok) return c.json({ error: 'gibs_' + res.status }, 502);
+  const xml = await res.text();
+  const domain = /<Domain>([^<]*)<\/Domain>/.exec(xml)?.[1] ?? '';
+  const times: number[] = [];
+  for (const part of domain.split(',')) {
+    const [s, e] = part.trim().split('/'); // ช่วงเวลา start/end/PT10M
+    const start = Date.parse(s);
+    const end = Date.parse(e ?? s);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+    for (let t = Math.max(start, end - SAT_FRAMES * SAT_STEP); t <= end; t += SAT_STEP) times.push(t);
+  }
+  times.sort((a, b) => a - b);
+  const frames = times.slice(-SAT_FRAMES).map((t) => new Date(t).toISOString().replace('.000Z', 'Z'));
+  const out = c.json({ frames, bbox: SAT_BBOX.split(',').map(Number) }, 200, { 'Cache-Control': 'public, max-age=300' });
+  c.executionCtx.waitUntil(caches.default.put(cacheKey, out.clone()));
+  return out;
+});
+
+/** ภาพดาวเทียม 1 เฟรม (พร็อกซีพร้อมแคช เพราะภาพแต่ละเวลาไม่เปลี่ยนแล้ว) */
+pub.get('/satellite/frame/:time', async (c) => {
+  const time = c.req.param('time').replace(/\.jpg$/, '');
+  if (!SAT_TIME_RE.test(time) || Date.parse(time) > Date.now()) return c.json({ error: 'bad_time' }, 400);
+  const cacheKey = new Request('https://cache.local/satellite/frame/' + time);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+  const q = new URLSearchParams({
+    SERVICE: 'WMS', REQUEST: 'GetMap', VERSION: '1.3.0', CRS: 'EPSG:4326', BBOX: SAT_BBOX,
+    WIDTH: '560', HEIGHT: '498', FORMAT: 'image/jpeg', STYLES: ',',
+    LAYERS: `${SAT_LAYER},Coastlines_15m`, TIME: time,
+  });
+  const res = await fetch('https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?' + q);
+  if (!res.ok || !(res.headers.get('Content-Type') ?? '').startsWith('image/')) return c.json({ error: 'gibs_' + res.status }, 502);
+  const out = new Response(res.body, {
+    headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400, immutable' },
+  });
+  c.executionCtx.waitUntil(caches.default.put(cacheKey, out.clone()));
+  return out;
+});
+
+/** ภาพดาวเทียมกรมอุตุฯ (sattmet.tmd.go.th มีแต่ http จึงพร็อกซีเป็น https ให้แอป) */
+const TMD_SAT: Record<string, { url: string; type: string; ttl: number }> = {
+  'loop.mp4': { url: 'http://www.sattmet.tmd.go.th/satmet/thai/loop/enh/anigif.mp4', type: 'video/mp4', ttl: 600 },
+  'legend.png': { url: 'http://www.sattmet.tmd.go.th/satmet/icon%20image/temp2.PNG', type: 'image/png', ttl: 86400 },
+};
+pub.get('/tmd-sat/:name', async (c) => {
+  const src = TMD_SAT[c.req.param('name')];
+  if (!src) return c.json({ error: 'not_found' }, 404);
+  const key = 'https://cache.local/tmd-sat/' + c.req.param('name');
+  // ส่ง Range ไปด้วย เพื่อให้ Safari/iOS เล่นวิดีโอได้ (cache.match ตอบ 206 ให้เอง)
+  const range = c.req.header('Range');
+  const lookup = () => caches.default.match(new Request(key, { headers: range ? { Range: range } : {} }));
+  let hit = await lookup();
+  if (!hit) {
+    const res = await fetch(src.url);
+    if (!res.ok) return c.json({ error: 'tmd_' + res.status }, 502);
+    const body = await res.arrayBuffer();
+    const full = new Response(body, {
+      headers: {
+        'Content-Type': src.type,
+        'Cache-Control': `public, max-age=${src.ttl}`,
+        'Last-Modified': res.headers.get('Last-Modified') ?? '',
+        'Accept-Ranges': 'bytes',
+      },
+    });
+    await caches.default.put(key, full.clone());
+    hit = range ? (await lookup()) ?? full : full;
+  }
+  return hit;
+});
+
 /* ---------- SOS ---------- */
 
 const NEEDS = ['อพยพ', 'ติดอยู่ในบ้าน', 'ผู้ป่วย/ผู้สูงอายุ', 'เด็กเล็ก', 'อาหาร/น้ำดื่ม', 'ยารักษาโรค', 'ไฟฟ้าดูด/ไฟไหม้', 'ดินถล่ม'];
