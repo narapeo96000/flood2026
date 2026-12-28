@@ -1,6 +1,7 @@
 import type { Env } from '../types';
 import { newId, nowIso } from './util';
 import { canSeeReport, getReportRaw, norm, type S } from '../rpc/core';
+import { type Overrides, loadOverrides, permsOf, sosRoles } from './perms';
 import { sendPush, type VapidKeys } from './webpush';
 
 export interface PushPayload {
@@ -49,7 +50,8 @@ export async function enqueuePush(env: Env, kind: 'alert' | 'sos' | 'report', pa
 
 const LEASE_MS = 90_000;
 const SEND_PARALLEL = 6; // Workers เปิดการเชื่อมต่อขาออกพร้อมกันได้ 6 เส้น
-export const SOS_ROLES_SQL = "('admin','affiliation','province','district')";
+/** รายชื่อบทบาทมาจากค่าคงที่ในโค้ด ไม่ใช่ข้อมูลผู้ใช้ */
+const sosRolesSql = (over: Overrides) => `(${sosRoles(over).map((r) => `'${r}'`).join(',')})`;
 
 /** จองงานถัดไปแบบ atomic (SOS ก่อน → ประกาศเตือน → รายงาน) งานที่ผู้อื่นจองอยู่จะถูกข้าม จึงไม่ส่งซ้ำ */
 async function claimJob(db: D1Database): Promise<any | null> {
@@ -67,23 +69,24 @@ async function claimJob(db: D1Database): Promise<any | null> {
 
 /** จำนวนเครื่องของเจ้าหน้าที่ที่จะได้รับแจ้ง SOS */
 export async function sosDeviceCount(db: D1Database): Promise<number> {
+  const roles = sosRolesSql(await loadOverrides(db));
   const r = await db
     .prepare(
       `SELECT COUNT(*) AS n FROM push_subscriptions s JOIN users u ON u.id = s.user_id
-       WHERE u.status = 'active' AND u.role IN ${SOS_ROLES_SQL} AND COALESCE(json_extract(s.prefs, '$.sos'), 1) <> 0`
+       WHERE u.status = 'active' AND u.role IN ${roles} AND COALESCE(json_extract(s.prefs, '$.sos'), 1) <> 0`
     )
     .first<{ n: number }>();
   return r?.n ?? 0;
 }
 
-function wants(kind: string, sub: any, prefs: Prefs, jobDistricts: string[], report: any, stage?: string): boolean {
+function wants(kind: string, sub: any, prefs: Prefs, jobDistricts: string[], report: any, stage: string | undefined, over: Overrides): boolean {
   const areaOk = !prefs.districts.length || !jobDistricts.length || jobDistricts.some((d) => prefs.districts.includes(d));
   if (kind === 'sos') return prefs.sos !== false;
   if (kind === 'alert') return prefs.alerts && areaOk; // ผู้ใช้เลือกอำเภอไว้ และประกาศระบุอำเภอ → ต้องตรงกันอย่างน้อย 1 แห่ง
   if (stage !== 'new') return prefs.reports === true && areaOk;
   const staff = sub.user_status === 'active' && ['admin', 'affiliation', 'province', 'district', 'school'].includes(sub.role);
   const viewer = { userId: sub.user_id, role: sub.role, province: norm(sub.province), district: norm(sub.district), school_id: norm(sub.school_id), affiliation_id: norm(sub.affiliation_id) } as S;
-  return staff && prefs.reports !== false && norm(report.reporter_id) !== norm(sub.user_id) && canSeeReport(viewer, report);
+  return staff && permsOf(sub.role, over).reports === 2 && prefs.reports !== false && norm(report.reporter_id) !== norm(sub.user_id) && canSeeReport(viewer, report);
 }
 
 /** ประมวลผลคิว ใช้ subrequest ไม่เกิน budget คืนจำนวนที่ส่ง */
@@ -94,6 +97,7 @@ export async function processPushJobs(env: Env, budget = Number(env.PUSH_BATCH |
   while (used < budget) {
     const job = await claimJob(env.DB);
     if (!job) break;
+    const over = await loadOverrides(env.DB);
     const payload = JSON.parse(job.payload) as PushPayload;
     const jobDistricts: string[] = JSON.parse(job.districts || '[]');
     let cursor: string = job.cursor;
@@ -107,7 +111,7 @@ export async function processPushJobs(env: Env, budget = Number(env.PUSH_BATCH |
       const sql =
         job.kind === 'sos'
           ? `SELECT s.* FROM push_subscriptions s JOIN users u ON u.id = s.user_id
-             WHERE s.id > ? AND u.status = 'active' AND u.role IN ${SOS_ROLES_SQL} ORDER BY s.id LIMIT 100`
+             WHERE s.id > ? AND u.status = 'active' AND u.role IN ${sosRolesSql(over)} ORDER BY s.id LIMIT 100`
           : job.kind === 'report'
             ? `SELECT s.*, u.role, u.status AS user_status, u.province, u.district, u.school_id, u.affiliation_id
                FROM push_subscriptions s LEFT JOIN users u ON u.id = s.user_id WHERE s.id > ? ORDER BY s.id LIMIT 100`
@@ -119,7 +123,7 @@ export async function processPushJobs(env: Env, budget = Number(env.PUSH_BATCH |
         if (used + batch.length >= budget) break;
         seen++;
         cursor = sub.id;
-        if (wants(job.kind, sub, parsePrefs(sub.prefs), jobDistricts, report, meta.stage)) batch.push(sub);
+        if (wants(job.kind, sub, parsePrefs(sub.prefs), jobDistricts, report, meta.stage, over)) batch.push(sub);
       }
       for (let i = 0; i < batch.length; i += SEND_PARALLEL) {
         await Promise.all(

@@ -1,4 +1,5 @@
 import type { Context, MiddlewareHandler } from 'hono';
+import { type Perms, loadOverrides, permsOf } from './perms';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import type { AppEnv } from '../types';
 import { clientIp, enc, fromB64url, b64url, hex, safeEqual, sha256Hex } from './util';
@@ -19,6 +20,7 @@ export interface Session {
   school_id: string | null;
   ver: number;
   exp: number;
+  perms?: Perms;
 }
 
 const SESSION_TTL_SEC = 24 * 60 * 60;
@@ -80,7 +82,7 @@ export function setSessionCookie(c: Context<AppEnv>, token: string | null) {
 
 const toSession = (s: S): Session => ({
   uid: s.userId, username: s.username, fullname: s.fullname, role: s.role as Role, province: s.province || null,
-  district: s.district || null, affiliation_id: s.affiliation_id || null, school_id: s.school_id || null, ver: 0, exp: 0,
+  district: s.district || null, affiliation_id: s.affiliation_id || null, school_id: s.school_id || null, ver: 0, exp: 0, perms: s.perms,
 });
 
 export async function createSession(c: Context<AppEnv>, user: Record<string, any>): Promise<Session & { token: string }> {
@@ -90,6 +92,7 @@ export async function createSession(c: Context<AppEnv>, user: Record<string, any
     token, uid: user.id, username: user.username, fullname: user.fullname || user.username, role: user.role,
     province: user.province || null, district: user.district || null, affiliation_id: user.affiliation_id || null,
     school_id: user.school_id || null, ver: Number(user.session_version || 1), exp: Date.now() + SESSION_TTL_SEC * 1000,
+    perms: permsOf(user.role, await loadOverrides(c.env.DB)),
   };
 }
 
@@ -118,6 +121,14 @@ export function requireRole(roles?: Role[]): MiddlewareHandler<AppEnv> {
     if (!s) return c.json({ error: 'unauthorized', message: 'กรุณาเข้าสู่ระบบ' }, 401);
     if (roles && !roles.includes(s.role)) return c.json({ error: 'forbidden', message: 'ไม่มีสิทธิ์ใช้งานส่วนนี้' }, 403);
     c.set('session', s);
+    await next();
+  };
+}
+
+/** ต้องได้รับอนุญาตตามที่ผู้ดูแลระบบกำหนด (ใช้หลัง requireRole) */
+export function requirePerm(key: string): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    if (c.get('session').perms?.[key] !== 2) return c.json({ error: 'forbidden', message: 'ผู้ดูแลระบบยังไม่อนุญาตให้บัญชีของท่านใช้งานส่วนนี้' }, 403);
     await next();
   };
 }

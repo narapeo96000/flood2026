@@ -1,11 +1,12 @@
 /* Auth, ผู้ใช้, ทะเบียนหน่วยงาน, จังหวัด/อำเภอ, ตั้งค่า (AuthService.gs + ReportService.gs ส่วนทะเบียน) */
 import { audit, hashPassword, verifyPassword } from '../lib/auth';
 import { approvalMessage, linePush } from '../lib/linepush';
+import { FEATURES, PERM_KEY, PERM_ROLES, type Overrides, loadOverrides, mergeOverrides, permsOf } from '../lib/perms';
 import { randomToken, sha256Hex } from '../lib/util';
 import { findDuplicateName, nextUnitCode } from '../lib/unitcode';
 import {
   ALLOWED_ROLES, DEFAULT_PLACE_TYPE, PLACE_TYPES, PW_MIN_LENGTH, type Ctx, blank, counterAdd, counterGet, isActive,
-  issueToken, schoolsFor, norm, normSchoolCode, normUser, parseCoords, placeTypeOf, rateTake, requireAuth, requireRole,
+  can, issueToken, loadSchools, schoolInScope, schoolsFor, norm, normSchoolCode, normUser, parseCoords, placeTypeOf, rateTake, requireAuth, requireRole,
   str, userView, validateSession,
 } from './core';
 
@@ -58,6 +59,7 @@ export async function login(ctx: Ctx, username: unknown, password: unknown) {
     user: {
       id: row.id, username: row.username, fullname: row.fullname || row.username, role: row.role,
       province: row.province || '', district: row.district || '', school_id: row.school_id || '', affiliation_id: row.affiliation_id || '',
+      perms: permsOf(row.role, await loadOverrides(ctx.db)),
     },
   };
 }
@@ -93,7 +95,7 @@ export async function getPublicToken(ctx: Ctx) {
   const token = await issueToken(ctx.db, null, 0, pid);
   return {
     token,
-    user: { id: 'public', username: 'public', fullname: 'ผู้รายงาน (ทั่วไป)', role: 'reporter', province: '', district: '', school_id: '', pid },
+    user: { id: 'public', username: 'public', fullname: 'ผู้รายงาน (ทั่วไป)', role: 'reporter', province: '', district: '', school_id: '', pid, perms: permsOf('public', await loadOverrides(ctx.db)) },
   };
 }
 
@@ -230,15 +232,18 @@ export async function deleteUser(ctx: Ctx, token: unknown, userId: unknown) {
 
 /* ---------------- ทะเบียนหน่วยงาน ---------------- */
 
+const OUT_OF_AREA = 'จัดการได้เฉพาะหน่วยงานในพื้นที่/สังกัดที่รับผิดชอบ';
 const SCHOOL_PUBLIC_FIELDS = ['id', 'school_code', 'name', 'province', 'district', 'lat', 'lng', 'active', 'place_type', 'affiliation_id'];
 
 export async function getSchools(ctx: Ctx, token: unknown) {
   const s = await requireAuth(ctx, token);
-  const all = (await schoolsFor(ctx.db, s, ctx.waitUntil)).map((x) => ({ ...x, place_type: placeTypeOf(x) }));
+  const edit = can(s, 'schools_edit');   // ผู้จัดการทะเบียนอ่านสด และเห็นข้อมูลครบเฉพาะหน่วยงานในความรับผิดชอบ
+  const all = (await (edit ? loadSchools(ctx.db) : schoolsFor(ctx.db, s, ctx.waitUntil))).map((x) => ({ ...x, place_type: placeTypeOf(x) }));
   if (s.role === 'admin') return all;
   return all
-    .filter((x) => x.active)
+    .filter((x) => x.active || (edit && schoolInScope(s, x)))
     .map((x) => {
+      if (edit && schoolInScope(s, x)) return { ...x, editable: true };
       const o: any = {};
       for (const k of SCHOOL_PUBLIC_FIELDS) o[k] = x[k];
       return o;
@@ -277,13 +282,15 @@ async function schoolCodeTaken(ctx: Ctx, code: string | null, exceptId = '') {
 }
 
 export async function addSchool(ctx: Ctx, token: unknown, data: any) {
-  await requireRole(ctx, token, ['admin']);
+  const s = await requireAuth(ctx, token);
   const c = sanitizeSchool(data, false);
   if (c.error) return { success: false, message: c.error };
   const v = c.values!;
   if (!v.name) return { success: false, message: 'กรุณาระบุชื่อหน่วยงาน' };
   if (await schoolCodeTaken(ctx, v.school_code)) return { success: false, message: 'รหัสหน่วยงานนี้มีอยู่แล้ว' };
   if (v.affiliation_id && !(await affRef(ctx, v.affiliation_id))) v.affiliation_id = null;
+  if (s.role === 'affiliation') v.affiliation_id = s.affiliation_id;
+  if (!schoolInScope(s, v)) return { success: false, message: OUT_OF_AREA };
   v.id = crypto.randomUUID();
   if (v.active === undefined) v.active = 1;
   if (!v.school_code) v.school_code = await nextUnitCode(ctx.db, v.place_type || DEFAULT_PLACE_TYPE);   // ไม่มีรหัส → สร้างให้อัตโนมัติ
@@ -357,7 +364,7 @@ export async function saveUnit(ctx: Ctx, token: unknown, data: any) {
 }
 
 export async function updateSchool(ctx: Ctx, token: unknown, schoolId: unknown, data: any) {
-  await requireRole(ctx, token, ['admin']);
+  const s = await requireAuth(ctx, token);
   const id = norm(schoolId);
   const c = sanitizeSchool(data, true);
   if (c.error) return { success: false, message: c.error };
@@ -366,6 +373,11 @@ export async function updateSchool(ctx: Ctx, token: unknown, schoolId: unknown, 
     return { success: false, message: 'รหัสหน่วยงานนี้ถูกใช้กับหน่วยงานอื่นแล้ว' };
   }
   if (v.affiliation_id && !(await affRef(ctx, v.affiliation_id))) v.affiliation_id = null;
+  if (s.role !== 'admin') {   // ทั้งค่าเดิมและค่าใหม่ต้องอยู่ในความรับผิดชอบ
+    const cur = await ctx.db.prepare('SELECT * FROM schools WHERE id = ?').bind(id).first<any>();
+    if (!cur) return { success: false, message: 'ไม่พบหน่วยงาน' };
+    if (!schoolInScope(s, cur) || !schoolInScope(s, { ...cur, ...v })) return { success: false, message: OUT_OF_AREA };
+  }
   const cols = Object.keys(v);
   if (!cols.length) return { success: true };
   const r = await ctx.db.prepare(`UPDATE schools SET ${cols.map((k) => k + ' = ?').join(', ')} WHERE id = ?`).bind(...cols.map((k) => v[k]), id).run();
@@ -488,7 +500,33 @@ export async function addAffiliation(ctx: Ctx, token: unknown, name: unknown) {
 }
 
 // คีย์ที่ระบบใช้ภายใน แก้จากหน้านี้ไม่ได้
-const INTERNAL_SETTINGS = ['schema_version'];
+const INTERNAL_SETTINGS = ['schema_version', PERM_KEY];
+
+/* ---------------- สิทธิ์การใช้งานตามบทบาท (admin) ---------------- */
+function permissionsView(over: Overrides) {
+  return {
+    features: FEATURES.map(({ on, ...f }) => f),
+    roles: PERM_ROLES,
+    levels: Object.fromEntries(PERM_ROLES.map((r) => [r, permsOf(r, over)])),
+    defaults: Object.fromEntries(PERM_ROLES.map((r) => [r, permsOf(r, {})])),
+  };
+}
+export async function getPermissions(ctx: Ctx, token: unknown) {
+  await requireRole(ctx, token, ['admin']);
+  return permissionsView(await loadOverrides(ctx.db));
+}
+/** changes = { บทบาท: { สิทธิ์: 0|1|2 } } เฉพาะที่เปลี่ยน · มีผลทันทีกับทุกคำขอถัดไป */
+export async function savePermissions(ctx: Ctx, token: unknown, changes: any) {
+  const s = await requireRole(ctx, token, ['admin']);
+  if (!changes || typeof changes !== 'object') return { success: false, message: 'ข้อมูลไม่ถูกต้อง' };
+  const next = mergeOverrides(await loadOverrides(ctx.db), changes);
+  await ctx.db
+    .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .bind(PERM_KEY, JSON.stringify(next))
+    .run();
+  await audit(ctx.db, s.userId, 'permissions', 'roles', changes);
+  return { success: true, ...permissionsView(next) };
+}
 
 export async function getSettings(ctx: Ctx, token: unknown) {
   await requireRole(ctx, token, ['admin']);

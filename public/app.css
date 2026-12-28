@@ -307,3 +307,4 @@ small { font-size: max(.83em, 13px); }
 .ticker-track, .live-clock { font-size: max(.85em, 13px); }
 .tbl-scroll { overflow-x: auto; }
 .badge, .tag { font-size: 13px; }
+.tabs button:disabled { opacity: .55; cursor: not-allowed; }

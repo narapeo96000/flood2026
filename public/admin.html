@@ -39,10 +39,10 @@
 
   <div id="app" hidden>
     <div class="tabs" role="tablist">
-      <button type="button" data-tab="sos" class="on">SOS <span id="sos-count" class="badge" hidden></span></button>
+      <button type="button" data-tab="sos" data-perm="sos_view" class="on">SOS <span id="sos-count" class="badge" hidden></span></button>
       <button type="button" data-tab="alerts">ประกาศเตือนภัย</button>
-      <button type="button" data-tab="hotlines" data-role="admin">สายด่วน</button>
-      <button type="button" data-tab="shelters" data-role="admin">ศูนย์พักพิง</button>
+      <button type="button" data-tab="hotlines" data-perm="hotline_edit">สายด่วน</button>
+      <button type="button" data-tab="shelters" data-perm="shelter_edit">ศูนย์พักพิง</button>
       <button type="button" data-tab="schools" data-role="admin">สถานศึกษา</button>
       <button type="button" data-tab="regs" data-role="admin">คำขอลงทะเบียน <span id="reg-count" class="badge" hidden></span></button>
       <button type="button" data-tab="survey" data-role="admin">แบบประเมิน</button>
@@ -70,7 +70,7 @@
 
     <!-- ประกาศ -->
     <section id="tab-alerts" class="tab" hidden>
-      <form id="alert-form" class="card" data-role="admin,province">
+      <form id="alert-form" class="card" data-perm="alert_send">
         <h2>ออกประกาศใหม่</h2>
         <label>ระดับ
           <select name="level">

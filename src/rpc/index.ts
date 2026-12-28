@@ -24,6 +24,7 @@ const FUNCTIONS: Record<string, Fn> = {
   deleteProvince: users.deleteProvince, getDistricts: users.getDistricts, addDistrict: users.addDistrict,
   updateDistrict: users.updateDistrict, deleteDistrict: users.deleteDistrict, getAffiliations: users.getAffiliations,
   getSettings: users.getSettings, saveSetting: users.saveSetting,
+  getPermissions: users.getPermissions, savePermissions: users.savePermissions,
   // รายงาน
   getReports: reports.getReports, getReport: reports.getReport, createReport: reports.createReport,
   updateReport: reports.updateReport, deleteReport: reports.deleteReport, deleteReports: reports.deleteReports,
@@ -53,6 +54,7 @@ rpc.post('/:fn', async (c) => {
   const ctx: Ctx = {
     env: c.env,
     db: c.env.DB,
+    fn: name,
     origin: new URL(c.req.url).origin,
     ip: clientIp(c.req.raw),
     waitUntil: (p) => c.executionCtx.waitUntil(p),

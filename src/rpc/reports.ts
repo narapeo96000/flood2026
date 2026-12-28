@@ -1,11 +1,12 @@
 /* รายงานน้ำท่วม ความเสียหาย และรูปภาพ (ReportService.gs + DamageService.gs) */
 import {
   type Ctx, type S, PLACE_TYPES, DEFAULT_PLACE_TYPE, REPORT_STATUSES, SCHOOL_STATUS_VALUES, WORSHIP_STATUS_VALUES,
-  PUBLIC_CAN_REPORT, addNotification, affOf, assertReportAccess, blank, canApprove, canReadReport, creatorId, fail, getReportRaw, isReligious, loadReports,
-  norm, normSchoolCode, parseCoords, placeTypeOf, r2, rateTake, reportToClient, requireAuth, requireRole, statusOf,
+  PUBLIC_CAN_REPORT, addNotification, affOf, assertReportAccess, blank, canApprove, canDelete, canReadReport, creatorId, fail, getReportRaw, isReligious, loadReports,
+  norm, normSchoolCode, parseCoords, placeTypeOf, r2, rateTake, reportToClient, requireAuth, statusOf,
   statusValuesFor, str, toNum, todayTH, validDate, ymd,
 } from './core';
 
+import { audit } from '../lib/auth';
 import { enqueuePush, processPushJobs } from '../lib/push';
 import { findDuplicateName, nextUnitCode } from '../lib/unitcode';
 
@@ -287,10 +288,16 @@ export async function updateReport(ctx: Ctx, token: unknown, reportId: unknown, 
 /* ---------------- ลบ / รับเรื่อง-ไม่รับ ---------------- */
 
 export async function deleteReports(ctx: Ctx, token: unknown, ids: unknown) {
-  await requireRole(ctx, token, ['admin']);
+  const s = await requireAuth(ctx, token);
   const set = [...new Set((Array.isArray(ids) ? ids : [ids]).map(norm).filter(Boolean))];
   if (!set.length) return { success: false, message: 'ไม่ได้เลือกรายงาน' };
   if (set.length > MAX_DELETE_PER_CALL) return { success: false, message: 'ลบได้ครั้งละไม่เกิน ' + MAX_DELETE_PER_CALL + ' รายงาน' };
+  if (s.role !== 'admin') {
+    for (const id of set) {
+      const r = await getReportRaw(ctx.db, id);
+      if (r && !canDelete(s, r)) return { success: false, message: 'ลบได้เฉพาะรายงานในความรับผิดชอบที่ยังไม่รับเรื่อง' };
+    }
+  }
   let deleted = 0;
   for (let i = 0; i < set.length; i += 50) {
     const part = set.slice(i, i + 50);
@@ -305,6 +312,7 @@ export async function deleteReports(ctx: Ctx, token: unknown, ids: unknown) {
     ]);
     deleted += r[3].meta.changes || 0;
   }
+  await audit(ctx.db, s.userId, 'report_delete', set.join(',').slice(0, 500), { deleted });
   return { success: true, deleted };
 }
 
@@ -315,7 +323,7 @@ export async function deleteReport(ctx: Ctx, token: unknown, reportId: unknown) 
 }
 
 export async function approveReport(ctx: Ctx, token: unknown, reportId: unknown, status: unknown) {
-  const s = await requireRole(ctx, token, ['admin', 'province', 'district']);
+  const s = await requireAuth(ctx, token);
   const st = norm(status);
   if (!REPORT_STATUSES.includes(st)) return { success: false, message: 'สถานะไม่ถูกต้อง' };
   const r = await getReportRaw(ctx.db, reportId);

@@ -1580,6 +1580,32 @@
   }
   @media (max-width: 480px) { .place-options .teach-opt { padding: 12px; gap: 10px; min-height: 60px; } .place-options .teach-opt small { display: none; } }
 
+  /* สิทธิ์การใช้งาน */
+  .perm-locked { opacity: .6; cursor: not-allowed; }
+  .nav-item .perm-lock { margin-left: auto; width: auto; font-size: 13px; }
+  .perm-help { margin: 0 0 14px; color: var(--text-secondary); line-height: 1.7; }
+  #perm-roles button { min-height: 44px; font-size: 15px; }
+  .perm-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+  .perm-tools button { min-height: 44px; }
+  .perm-group { margin: 20px 0 4px; font-size: 17px; font-weight: 600; }
+  .perm-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 18px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border-light); }
+  .perm-name b { font-size: 16px; font-weight: 600; }
+  .perm-name small { display: block; font-size: 14px; color: var(--text-secondary); line-height: 1.55; }
+  .perm-row.changed .perm-name b::after { content: ' • แก้ไขแล้ว'; color: #fcd34d; font-size: 13px; font-weight: 500; }
+  .perm-checks { display: flex; gap: 8px; align-items: center; }
+  .perm-checks label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; font-size: 15px; white-space: nowrap; }
+  .perm-checks label:focus-within { outline: 3px solid #60a5fa; outline-offset: 2px; }
+  .perm-checks input { width: 20px; height: 20px; margin: 0; accent-color: #22c55e; }
+  .perm-state { width: 88px; text-align: right; font-size: 14px; }
+  .perm-state.s2 { color: #6ee7b7; } .perm-state.s1 { color: #fcd34d; } .perm-state.s0 { color: #cbd5e1; }
+  .perm-save { position: sticky; bottom: calc(var(--fc-tabbar, 0px) + 10px); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px;
+    margin-top: 14px; padding: 12px 16px; border-radius: 14px; background: #0b2a4a; border: 1px solid #3b82f6; box-shadow: 0 10px 30px rgba(0,0,0,.4); color: #fff; }
+  .perm-save[hidden] { display: none; }
+  .perm-save span { margin-right: auto; }
+  .perm-save .btn { min-height: 44px; }
+  @media (max-width: 700px) { .perm-row { grid-template-columns: minmax(0, 1fr); } .perm-checks { flex-wrap: wrap; gap: 6px; } .perm-checks label { padding: 0 9px; gap: 6px; } .perm-state { width: auto; margin-left: auto; }
+    .perm-save span { width: 100%; } .perm-save .btn { flex: 1; } }
+
   /* ฟอร์มรายงาน: โหมดด่วน/ละเอียด และแบบร่าง */
   .rf-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
   .rf-mode button { min-height: 48px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; font-size: 16px; cursor: pointer; }
@@ -1851,7 +1877,7 @@
                 <h3><i class="fas fa-bolt ic-amber"></i> ความเคลื่อนไหวล่าสุด</h3>
               </div>
               <ul class="activity" id="dash-activity"><li class="activity-empty">กำลังโหลด...</li></ul>
-              <button type="button" class="btn-ghost" onclick="showView('reports')">ดูทั้งหมด <i class="fas fa-arrow-right"></i></button>
+              <button type="button" class="btn-ghost" data-perm="reports" onclick="showView('reports')">ดูทั้งหมด <i class="fas fa-arrow-right"></i></button>
             </section>
           </div>
 
@@ -1911,7 +1937,7 @@
           <section class="panel">
             <div class="panel-head">
               <h3><i class="fas fa-layer-group ic-violet"></i> รายงานล่าสุด</h3>
-              <button type="button" class="btn-pill" onclick="showView('reports')">ดูทั้งหมด <i class="fas fa-arrow-right"></i></button>
+              <button type="button" class="btn-pill" data-perm="reports" onclick="showView('reports')">ดูทั้งหมด <i class="fas fa-arrow-right"></i></button>
             </div>
             <div class="table-wrapper">
               <table class="table-dark">
@@ -1933,11 +1959,11 @@
 
         <!-- ==================== REPORTS LIST ==================== -->
         <div class="view" id="view-reports">
-          <div class="sub-tabs" aria-label="เมนูรายงานน้ำท่วม"><button type="button" class="sub-tab active" aria-pressed="true" onclick="showView('reports')"><i class="fas fa-list"></i> รายงานทั้งหมด</button><button type="button" class="sub-tab" aria-pressed="false" onclick="showView('school-status')"><i class="fas fa-building-flag"></i> สถานะหน่วยงาน</button></div>
+          <div class="sub-tabs" aria-label="เมนูรายงานน้ำท่วม"><button type="button" class="sub-tab active" aria-pressed="true" data-perm="reports" onclick="showView('reports')"><i class="fas fa-list"></i> รายงานทั้งหมด</button><button type="button" class="sub-tab" aria-pressed="false" data-perm="status" onclick="showView('school-status')"><i class="fas fa-building-flag"></i> สถานะหน่วยงาน</button></div>
           <div class="card">
             <div class="card-header">
               <h3><i class="fas fa-water"></i> รายการรายงานน้ำท่วม</h3>
-              <button class="btn btn-primary btn-sm" onclick="APP.editingReport=null;showView('report-form')"><i class="fas fa-plus"></i> สร้างรายงาน</button>
+              <button class="btn btn-primary btn-sm" data-perm="report_create" onclick="APP.editingReport=null;showView('report-form')"><i class="fas fa-plus"></i> สร้างรายงาน</button>
             </div>
             <div class="card-body">
               <div class="filter-bar">
@@ -2303,7 +2329,7 @@
 
         <!-- ==================== SCHOOL STATUS ==================== -->
         <div class="view" id="view-school-status">
-          <div class="sub-tabs" aria-label="เมนูรายงานน้ำท่วม"><button type="button" class="sub-tab" aria-pressed="false" onclick="showView('reports')"><i class="fas fa-list"></i> รายงานทั้งหมด</button><button type="button" class="sub-tab active" aria-pressed="true" onclick="showView('school-status')"><i class="fas fa-building-flag"></i> สถานะหน่วยงาน</button></div>
+          <div class="sub-tabs" aria-label="เมนูรายงานน้ำท่วม"><button type="button" class="sub-tab" aria-pressed="false" data-perm="reports" onclick="showView('reports')"><i class="fas fa-list"></i> รายงานทั้งหมด</button><button type="button" class="sub-tab active" aria-pressed="true" data-perm="status" onclick="showView('school-status')"><i class="fas fa-building-flag"></i> สถานะหน่วยงาน</button></div>
           <section class="panel">
             <div class="panel-head">
               <h3><i class="fas fa-door-open ic-amber"></i> <span id="sb-title">สถานะโรงเรียน</span> <span class="sb-date-label" id="sb-date-label"></span></h3>
@@ -2351,7 +2377,7 @@
           <div class="card">
             <div class="card-header">
               <h3><i class="fas fa-school"></i> ทะเบียนหน่วยงาน</h3>
-              <button class="btn btn-primary btn-sm" onclick="showSchoolModal()"><i class="fas fa-plus"></i> เพิ่มหน่วยงาน</button>
+              <button class="btn btn-primary btn-sm" data-perm="schools_edit" onclick="showSchoolModal()"><i class="fas fa-plus"></i> เพิ่มหน่วยงาน</button>
             </div>
             <div class="card-body">
               <div class="sch-tabs" id="school-tabs" role="tablist" aria-label="ประเภทหน่วยงาน"></div>
@@ -2381,6 +2407,33 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <!-- ==================== ตั้งค่าสิทธิ์ ==================== -->
+        <div class="view" id="view-settings">
+          <div class="card">
+            <div class="card-header"><h3><i class="fas fa-user-shield"></i> สิทธิ์การใช้งานตามระดับผู้ใช้</h3></div>
+            <div class="card-body">
+              <p class="perm-help"><b>มองเห็น</b> = แสดงเมนู/ปุ่ม · <b>อนุญาต</b> = ใช้งานได้จริง · ถ้ามองเห็นแต่ไม่อนุญาต เมนูจะแสดงแบบล็อก<br>
+                สิทธิ์นี้ไม่ขยายพื้นที่รับผิดชอบของผู้ใช้ และผู้ดูแลระบบใช้งานได้ทุกส่วนเสมอ</p>
+              <div class="sch-tabs" id="perm-roles" role="group" aria-label="เลือกระดับผู้ใช้"></div>
+              <div class="perm-tools" id="perm-tools"></div>
+              <div id="perm-list"></div>
+            </div>
+          </div>
+          <div class="perm-save" id="perm-save" hidden>
+            <span id="perm-dirty" aria-live="polite"></span>
+            <button type="button" class="btn btn-secondary" onclick="discardPerms()">ยกเลิก</button>
+            <button type="button" class="btn btn-primary" onclick="savePerms()"><i class="fas fa-floppy-disk"></i> บันทึกสิทธิ์</button>
+          </div>
+        </div>
+
+        <div class="view" id="view-none">
+          <div class="card"><div class="card-body text-center" style="padding:48px 22px;">
+            <i class="fas fa-lock" style="font-size:34px;opacity:.7;"></i>
+            <h3 style="margin:14px 0 6px;">ยังไม่มีส่วนที่อนุญาตให้ใช้งาน</h3>
+            <p class="text-muted">ติดต่อผู้ดูแลระบบเพื่อขอสิทธิ์ หรือเข้าสู่ระบบด้วยบัญชีที่มีสิทธิ์</p>
+          </div></div>
         </div>
 
       </div><!-- / content-area -->
@@ -2673,6 +2726,7 @@ function todayLocal() {
 
 var ERROR_TEXT = {
   ACCESS_DENIED: 'คุณไม่มีสิทธิ์ทำรายการนี้',
+  PERM_OFF: 'ผู้ดูแลระบบยังไม่อนุญาตให้บัญชีของท่านใช้งานส่วนนี้',
   REPORT_LOCKED: 'รายงานนี้รับเรื่องแล้ว ไม่สามารถแก้ไขได้',
   NOT_FOUND: 'ไม่พบข้อมูล',
   INVALID_REPORT: 'ข้อมูลรายงานไม่ถูกต้อง',
@@ -2865,9 +2919,11 @@ function showAppView() {
   if (btnLine) btnLine.style.display = APP.isPublic ? 'none' : '';
   updateUserInfo();
   buildSidebar();
+  applyPerms();
   loadProvinces();
   var go = new URLSearchParams(location.search).get('go');
-  showView('dashboard');
+  var landing = landingView();
+  showView(landing);
   if (go === 'report-form') {
     history.replaceState(null, '', location.pathname);
     // รอให้แดชบอร์ดโหลดเสร็จก่อน (ตัวโหลดเรียก Swal.close() ซึ่งจะปิดกล่องเข้าสู่ระบบ)
@@ -2875,7 +2931,7 @@ function showAppView() {
     (function openWhenIdle() {
       if (Swal.isVisible() && tries++ < 20) { setTimeout(openWhenIdle, 300); return; }
       // ผู้ใช้เปิดหน้าอื่นหรือเปิดฟอร์มเองไปแล้ว → ไม่เปิดซ้ำ (การเปิดฟอร์มล้างข้อมูลและรูปที่เลือกไว้)
-      setTimeout(function() { if (APP.currentView === 'dashboard') showView('report-form'); }, 700);
+      setTimeout(function() { if (APP.currentView === landing) showView('report-form'); }, 700);
     })();
   }
 }
@@ -3039,18 +3095,45 @@ function changeMyProvince() {
   });
 }
 
+// ==================== สิทธิ์การใช้งาน (กำหนดที่เมนู "ตั้งค่า" · เซิร์ฟเวอร์ตรวจซ้ำทุกคำขอ) ====================
+// 0 = ปิดการมองเห็น · 1 = มองเห็นแต่ไม่อนุญาต · 2 = อนุญาต
+function permLevel(key) {
+  if (!key) return 2;
+  if (!APP.user) return 0;
+  if (APP.user.role === 'admin' && !APP.isPublic) return 2;
+  return (APP.user.perms || {})[key] || 0;
+}
+function can(key) { return permLevel(key) === 2; }
+var VIEW_PERM = { dashboard: 'dashboard', reports: 'reports', 'school-status': 'status', 'report-form': 'report_create', export: 'export', schools: 'schools_view' };
+function landingView() {
+  return ['dashboard', 'reports', 'school-status', 'report-form', 'export', 'schools'].filter(function(v) {
+    return can(VIEW_PERM[v]);
+  })[0] || 'none';
+}
+function applyPerms() {
+  $$('[data-perm]').forEach(function(el) {
+    var key = el.getAttribute('data-perm'), lv = permLevel(key);
+    if (APP.isPublic && key === 'report_create') lv = 2;   // ผู้ไม่เข้าสู่ระบบ: กดแล้วพาไปเข้าสู่ระบบ
+    el.style.display = lv ? '' : 'none';
+    el.classList.toggle('perm-locked', lv === 1);
+    if (lv === 1) { el.setAttribute('aria-disabled', 'true'); el.title = ERROR_TEXT.PERM_OFF; } else { el.removeAttribute('aria-disabled'); if (el.title === ERROR_TEXT.PERM_OFF) el.title = ''; }
+  });
+}
+
 function buildSidebar() {
   var items = [
     { href: '/#report', icon: 'fa-home', label: 'กลับหน้าแรก' },
-    { id: 'dashboard', icon: 'fa-chart-pie', label: 'แดชบอร์ด' },
-    { id: 'reports', icon: 'fa-water', label: 'รายงานน้ำท่วม' },
-    { id: 'report-form', icon: 'fa-plus-circle', label: 'สร้างรายงาน', publicLabel: 'รายงาน (เข้าสู่ระบบ)', publicIcon: 'fa-lock' },
-    { id: 'export', icon: 'fa-file-export', label: 'ส่งออกรายงาน', loggedIn: true },
-    { section: 'จัดการข้อมูล', roles: ['admin'] },
-    { id: 'schools', icon: 'fa-school', label: 'ทะเบียนหน่วยงาน', roles: ['admin'] },
+    { id: 'dashboard', icon: 'fa-chart-pie', label: 'แดชบอร์ด', perm: 'dashboard' },
+    { id: 'reports', icon: 'fa-water', label: 'รายงานน้ำท่วม', perm: 'reports' },
+    { id: 'school-status', icon: 'fa-table-cells-large', label: 'สถานะหน่วยงาน', perm: 'status', skip: can('reports') },   // ปกติเข้าจากแท็บในหน้ารายงาน
+    { id: 'report-form', icon: 'fa-plus-circle', label: 'สร้างรายงาน', perm: 'report_create', publicLabel: 'รายงาน (เข้าสู่ระบบ)', publicIcon: 'fa-lock' },
+    { id: 'export', icon: 'fa-file-export', label: 'ส่งออกรายงาน', loggedIn: true, perm: 'export' },
+    { section: 'จัดการข้อมูล', perm: 'schools_view' },
+    { id: 'schools', icon: 'fa-school', label: 'ทะเบียนหน่วยงาน', perm: 'schools_view' },
     { id: 'provinces', icon: 'fa-map-marked-alt', label: 'จังหวัด/อำเภอ', roles: ['admin'] },
     { section: 'ระบบ', roles: ['admin'] },
-    { id: 'users', icon: 'fa-users-cog', label: 'จัดการผู้ใช้', roles: ['admin'] }
+    { id: 'users', icon: 'fa-users-cog', label: 'จัดการผู้ใช้', roles: ['admin'] },
+    { id: 'settings', icon: 'fa-gear', label: 'ตั้งค่า', roles: ['admin'] }
   ];
 
   var nav = $('#sidebar-nav');
@@ -3058,6 +3141,9 @@ function buildSidebar() {
   items.forEach(function(item) {
     if (item.roles && item.roles.indexOf(APP.user.role) === -1) return;
     if (item.loggedIn && APP.isPublic) return;
+    if (item.skip) return;
+    var lv = APP.isPublic && item.publicLabel ? 2 : permLevel(item.perm);
+    if (!lv) return;
     if (item.section) {
       var sec = document.createElement('div');
       sec.className = 'nav-section';
@@ -3076,6 +3162,7 @@ function buildSidebar() {
       var pub = APP.isPublic && item.publicLabel;
       el.innerHTML = '<i class="fas ' + (pub ? item.publicIcon : item.icon) + '"></i><span>' + (pub ? item.publicLabel : item.label) + '</span>';
       if (item.id === 'reports') el.innerHTML += '<span class="badge" id="badge-pending" style="display:none"></span>';
+      if (lv === 1) { el.classList.add('perm-locked'); el.setAttribute('aria-disabled', 'true'); el.title = ERROR_TEXT.PERM_OFF; el.innerHTML += '<i class="fas fa-lock perm-lock" aria-hidden="true"></i>'; }
       el.setAttribute('role', 'button');
       el.setAttribute('tabindex', '0');
       el.onclick = function() { showView(item.id); closeSidebar(); };
@@ -3106,6 +3193,12 @@ function requireLoginToReport() {
 
 function showView(viewName) {
   if (viewName === 'report-form' && APP.isPublic) { APP.editingReport = null; requireLoginToReport(); return; }
+  var perm = viewName === 'report-form' && APP.editingReport ? 'report_edit' : VIEW_PERM[viewName];
+  if (perm && !can(perm)) {
+    if (viewName === 'report-form') APP.editingReport = null;
+    toast('warning', ERROR_TEXT.PERM_OFF);
+    return;
+  }
   APP.currentView = viewName;
   // Update active nav
   var navView = viewName === 'school-status' ? 'reports' : viewName;   // สถานะโรงเรียนอยู่ใต้เมนู รายงานน้ำท่วม
@@ -3122,7 +3215,9 @@ function showView(viewName) {
     export: 'ส่งออกรายงาน',
     schools: 'ทะเบียนหน่วยงาน',
     provinces: 'จัดการจังหวัด/อำเภอ',
-    users: 'จัดการผู้ใช้'
+    users: 'จัดการผู้ใช้',
+    settings: 'ตั้งค่า',
+    none: 'FLOOD CARE'
   };
   var topTitle = $('#top-title');
   if (topTitle) topTitle.textContent = titleMap[viewName] || '';
@@ -3144,6 +3239,7 @@ function loadViewData(viewName) {
     case 'schools': loadSchools(); break;
     case 'provinces': loadProvincesView(); break;
     case 'users': loadUsers(); break;
+    case 'settings': loadPerms(); break;
   }
 }
 
@@ -3292,7 +3388,7 @@ function loadDashboard() {
     callServer('getMapData', APP.token, prov, aff),
     callServer('getChartData', APP.token, prov, aff),
     callServer('getNotifications', APP.token),
-    callServer('getReports', APP.token, rf),
+    can('reports') ? callServer('getReports', APP.token, rf) : Promise.resolve([]),
     callServer('getAffiliationSummary', APP.token, prov)
   ]).then(function(results) {
     Swal.close();
@@ -3764,15 +3860,16 @@ function renderQuickMenu() {
   if (!el) return;
   var isAdmin = APP.user && APP.user.role === 'admin' && !APP.isPublic;
   var items = [
-    { view: 'report-form', cls: 'q-green',  icon: 'fa-circle-plus',     t: 'สร้างรายงาน',    s: 'แจ้งเหตุน้ำท่วม', fn: 'APP.editingReport=null;' },
-    { view: 'reports',     cls: 'q-blue',   icon: 'fa-list-ul',         t: 'รายการรายงาน',   s: 'ค้นหาและติดตาม' },
-    { view: 'school-status', cls: 'q-orange', icon: 'fa-door-open',     t: 'สถานะโรงเรียน',  s: 'ดูสถานะล่าสุด' },
-    { view: 'export',      cls: 'q-violet', icon: 'fa-file-export',     t: 'ส่งออกรายงาน',   s: 'CSV / พิมพ์', loggedIn: true },
-    { view: 'schools',     cls: 'q-pink',   icon: 'fa-school',          t: 'สถานศึกษา',      s: 'รหัสและพิกัด', admin: true },
+    { view: 'report-form', cls: 'q-green',  icon: 'fa-circle-plus',     t: 'สร้างรายงาน',    s: 'แจ้งเหตุน้ำท่วม', perm: 'report_create', fn: 'APP.editingReport=null;' },
+    { view: 'reports',     cls: 'q-blue',   icon: 'fa-list-ul',         t: 'รายการรายงาน',   s: 'ค้นหาและติดตาม', perm: 'reports' },
+    { view: 'school-status', cls: 'q-orange', icon: 'fa-door-open',     t: 'สถานะโรงเรียน',  s: 'ดูสถานะล่าสุด', perm: 'status' },
+    { view: 'export',      cls: 'q-violet', icon: 'fa-file-export',     t: 'ส่งออกรายงาน',   s: 'CSV / พิมพ์', loggedIn: true, perm: 'export' },
+    { view: 'schools',     cls: 'q-pink',   icon: 'fa-school',          t: 'สถานศึกษา',      s: 'รหัสและพิกัด', perm: 'schools_view' },
     { view: 'users',       cls: 'q-cyan',   icon: 'fa-users-gear',      t: 'จัดการผู้ใช้',   s: 'สิทธิ์การใช้งาน', admin: true }
   ];
-  el.innerHTML = items.filter(function(it) { return (!it.admin || isAdmin) && (!it.loggedIn || !APP.isPublic); }).map(function(it) {
-    return '<button type="button" class="quick-btn ' + it.cls + '" onclick="' + (it.fn || '') + 'showView(\'' + it.view + '\')">' +
+  el.innerHTML = items.filter(function(it) { return (!it.admin || isAdmin) && (!it.loggedIn || !APP.isPublic) && (permLevel(it.perm) || (APP.isPublic && it.perm === 'report_create')); }).map(function(it) {
+    var locked = permLevel(it.perm) === 1;
+    return '<button type="button" class="quick-btn ' + it.cls + (locked ? ' perm-locked" aria-disabled="true" title="' + ERROR_TEXT.PERM_OFF : '') + '" onclick="' + (it.fn || '') + 'showView(\'' + it.view + '\')">' +
       '<i class="fas ' + it.icon + '"></i><span>' + it.t + '<small>' + it.s + '</small></span></button>';
   }).join('');
 }
@@ -4007,7 +4104,7 @@ function renderReportsTable(reports) {
   tbody.innerHTML = reports.map(function(r, i) {
     var dist = String(r.district || '').replace(/^(อ\.|อำเภอ)\s*/, '');
     return '<tr>' +
-      '<td data-label="หน่วยงาน" class="c-unit">' + (adm ? '<input type="checkbox" class="rep-chk" value="' + escapeHtml(r.id) + '" data-name="' + escapeHtml(r.school_name || '') + '"' +
+      '<td data-label="หน่วยงาน" class="c-unit">' + (adm && canDeleteReport(r) ? '<input type="checkbox" class="rep-chk" value="' + escapeHtml(r.id) + '" data-name="' + escapeHtml(r.school_name || '') + '"' +
         (APP.repSel && APP.repSel[r.id] ? ' checked' : '') + ' onchange="onReportCheck(this)" aria-label="เลือกรายงาน">' : '') +
         '<b>' + escapeHtml(r.school_name) + '</b>' + placeChip(r) +
         (placeTypeOf(r) === 'โรงเรียน' && r.affiliation ? '<span class="aff-tag">' + escapeHtml(r.affiliation) + '</span>' : '') + '</td>' +
@@ -4026,7 +4123,10 @@ function renderReportsTable(reports) {
 }
 
 // ---------- ลบรายงาน (admin) ----------
-function canDeleteReport() { return !!APP.user && APP.user.role === 'admin' && !APP.isPublic; }
+function canDeleteReport(r) {
+  if (!APP.user || APP.isPublic || !can('report_delete')) return false;
+  return !r || APP.user.role === 'admin' || r.status !== 'approved';
+}
 function onReportCheck(el) {
   APP.repSel = APP.repSel || {};
   if (el.checked) APP.repSel[el.value] = el.getAttribute('data-name') || ''; else delete APP.repSel[el.value];
@@ -4136,17 +4236,19 @@ function openReportMenu(btn, ev) {
       (ok ? '' : ' disabled aria-disabled="true" title="' + escapeHtml(why || 'ไม่มีสิทธิ์') + '"') +
       '><i class="fas ' + icon + '"></i>' + label + '</button>';
   };
-  var appr = canApproveReport(r), del = canDeleteReport();
+  var appr = canApproveReport(r), del = canDeleteReport(r), off = ERROR_TEXT.PERM_OFF;
+  var apprLock = !appr && permLevel('report_approve') === 1, delLock = !del && permLevel('report_delete') === 1;
   KEBAB.el.setAttribute('data-id', r.id);
   KEBAB.el.setAttribute('data-name', r.school_name || '');
   KEBAB.el.setAttribute('aria-label', 'จัดการรายงาน ' + (r.school_name || ''));
   KEBAB.el.innerHTML =
     item('view', 'fa-eye', 'ดูรายงาน', true) +
-    item('edit', 'fa-pen-to-square', 'แก้ไขรายงาน', canEditReport(r), r.status === 'approved' ? 'รับเรื่องรายงานแล้ว แก้ไขได้เฉพาะผู้ดูแลระบบ' : 'แก้ไขได้เฉพาะเจ้าของรายงานหรือผู้ดูแลระบบ') +
+    (permLevel('report_edit') === 0 ? '' : item('edit', 'fa-pen-to-square', 'แก้ไขรายงาน', canEditReport(r), permLevel('report_edit') === 1 ? off : r.status === 'approved' ? 'รับเรื่องรายงานแล้ว แก้ไขได้เฉพาะผู้ดูแลระบบ' : 'แก้ไขได้เฉพาะเจ้าของรายงานหรือผู้ดูแลระบบ')) +
+    (apprLock ? '<hr>' + item('approve', 'fa-circle-check', 'รับเรื่องรายงาน', false, off) : '') +
     (appr ? '<hr>' +
       item('approve', 'fa-circle-check', 'รับเรื่องรายงาน', r.status !== 'approved', 'รับเรื่องแล้ว') +
       item('reject', 'fa-circle-xmark', 'ไม่รับรายงาน', r.status !== 'rejected', 'ไม่รับรายงานแล้ว') : '') +
-    (del ? '<hr>' + item('delete', 'fa-trash-can', 'ลบรายงาน', true) : '');
+    (del || delLock ? '<hr>' + item('delete', 'fa-trash-can', 'ลบรายงาน', del, off) : '');
   // วางเมนูใต้ปุ่ม ชิดขวา และพลิกขึ้นถ้าล้นจอ
   KEBAB.el.hidden = false;
   var b = btn.getBoundingClientRect(), m = KEBAB.el.getBoundingClientRect();
@@ -4168,13 +4270,13 @@ function isMyReport(r) {
 }
 function canEditReport(r) {
   if (APP.user.role === 'admin') return true;
-  if (r.status === 'approved') return false;
+  if (!can('report_edit') || r.status === 'approved') return false;
   if (isMyReport(r)) return true;   // ผู้บันทึกแก้รายงานของตนได้จนกว่าจะรับเรื่อง ไม่ว่าบทบาทใด
   return APP.user.role === 'school' && !!APP.user.school_id && String(r.school_id || '') === String(APP.user.school_id);
 }
 function canApproveReport(r) {
   if (APP.user.role === 'admin') return true;
-  return (APP.user.role === 'province' || APP.user.role === 'district') && !isMyReport(r);
+  return can('report_approve') && !isMyReport(r);
 }
 
 function viewReport(id) {
@@ -4236,7 +4338,7 @@ function viewReport(id) {
       width: 700,
       showConfirmButton: true,
       confirmButtonText: 'ปิด',
-      showDenyButton: canDeleteReport(),
+      showDenyButton: canDeleteReport(r),
       denyButtonText: '<i class="fas fa-trash-can"></i> ลบรายงาน',
       ...SWAL
     }).then(function(res) {
@@ -4387,7 +4489,7 @@ var refreshUnitStatus = debounce(function() {
   var el = $('#rf-unit-status'); if (!el) return;
   var u = currentUnit(), seq = ++_unitSeq;
   if (!u.code && !u.name) { el.className = 'unit-status'; el.innerHTML = ''; return; }
-  var canEdit = !APP.isPublic && APP.user;
+  var canEdit = !APP.isPublic && can('unit_save');
   if (u.s) {   // พบในทะเบียน
     unitStatusBox('ok', 'fa-circle-check', '<b>พบในทะเบียน</b> · ' + escapeHtml(u.s.name) + (normCode(u.s.school_code) ? ' · รหัส ' + escapeHtml(normCode(u.s.school_code)) : ''),
       canEdit ? { mode: 'edit', label: '✏️ แก้ไขทะเบียน' } : null);
@@ -4401,7 +4503,7 @@ var refreshUnitStatus = debounce(function() {
     if (r.name && r.name.taken) { unitStatusBox('bad', 'fa-circle-xmark', 'ชื่อนี้มีในทะเบียนแล้ว (' + escapeHtml(r.name.by.name) + (r.name.by.school_code ? ' · ' + escapeHtml(r.name.by.school_code) : '') + ') — เลือกจากรายการ'); return; }
     var codeTxt = u.code || r.nextCode;
     unitStatusBox('ok', 'fa-circle-check', '<b>ใช้งานได้</b> — ไม่พบ' + (u.code ? 'รหัสหรือ' : '') + 'ชื่อซ้ำ · จะเพิ่มเป็นหน่วยงานใหม่ รหัส <b>' + escapeHtml(codeTxt) + '</b>' + (u.code ? '' : ' (สร้างอัตโนมัติ)'),
-      { mode: 'add', label: '➕ เพิ่มเข้าทะเบียนเลย' });
+      canEdit ? { mode: 'add', label: '➕ เพิ่มเข้าทะเบียนเลย' } : null);
   }).catch(function() { if (seq === _unitSeq) unitStatusBox('warn', 'fa-circle-info', 'ตรวจสอบไม่ได้ในขณะนี้ — ระบบจะตรวจอีกครั้งตอนบันทึก'); });
 }, 450);
 
@@ -4935,7 +5037,7 @@ function submitReport() {
         toast('success', 'บันทึกรายงานสำเร็จ');
         pendingImages = [];
         APP.editingReport = null;
-        showView('reports');
+        showView(can('reports') ? 'reports' : landingView());
         return;
       }
       Swal.fire({ icon: 'warning', title: 'บันทึกรายงานแล้ว แต่แนบบางส่วนไม่สำเร็จ',
@@ -5594,7 +5696,7 @@ function renderSchoolsTable(all) {
       '<td>' + (s.lat && s.lng ? escapeHtml(s.lat) + ', ' + escapeHtml(s.lng) : '-') + '</td>' +
       '<td>' + (String(s.active) === 'true' ? '<span class="text-success">✓</span>' : '<span class="text-danger">✗</span>') + '</td>' +
       '<td class="actions">' +
-        '<button class="btn btn-sm btn-primary" onclick="showSchoolModal(' + jsArg(s.id) + ')" aria-label="แก้ไข"><i class="fas fa-edit"></i></button> ' +
+        (APP.user.role === 'admin' || s.editable ? '<button class="btn btn-sm btn-primary" onclick="showSchoolModal(' + jsArg(s.id) + ')" aria-label="แก้ไข"><i class="fas fa-edit"></i></button> ' : '') +
         (APP.user.role === 'admin' ? '<button class="btn btn-sm btn-danger" onclick="deleteSchoolAction(' + jsArg(s.id) + ', ' + jsArg(s.name) + ')" aria-label="ลบ"><i class="fas fa-trash"></i></button>' : '') +
       '</td></tr>';
   }).join('');
@@ -5675,6 +5777,96 @@ function deleteSchoolAction(schoolId, name) {
         else toast('error', res.message || 'ลบไม่สำเร็จ');
       }).catch(function(err) { Swal.close(); toast('error', (err && err.message) || 'เกิดข้อผิดพลาด'); });
     }
+  });
+}
+
+// ==================== ตั้งค่าสิทธิ์ (admin) ====================
+var PERM = { data: null, edit: {}, role: 'affiliation' };   // edit = เฉพาะค่าที่แก้และยังไม่บันทึก
+function permRoleName(r) { return r === 'public' ? 'ไม่ได้เข้าสู่ระบบ' : roleLabel(r); }
+function loadPerms() {
+  if (PERM.data && Object.keys(PERM.edit).length) { renderPerms(); return; }   // ยังมีค่าที่ไม่ได้บันทึก
+  showLoading('กำลังโหลด...');
+  callServer('getPermissions', APP.token).then(function(d) { Swal.close(); PERM.data = d; renderPerms(); })
+    .catch(function(e) { Swal.close(); toast('error', 'โหลดสิทธิ์ไม่สำเร็จ: ' + ((e && e.message) || '')); });
+}
+function permFeatures() { return PERM.data.features.filter(function(f) { return f.roles.indexOf(PERM.role) !== -1; }); }
+function permValue(role, key) {
+  var e = PERM.edit[role];
+  return e && e[key] !== undefined ? e[key] : PERM.data.levels[role][key];
+}
+function permPut(role, key, v) {
+  var e = PERM.edit[role] = PERM.edit[role] || {};
+  if (v === PERM.data.levels[role][key]) delete e[key]; else e[key] = v;
+  if (!Object.keys(e).length) delete PERM.edit[role];
+}
+function permCount() { return Object.keys(PERM.edit).reduce(function(n, r) { return n + Object.keys(PERM.edit[r]).length; }, 0); }
+var PERM_STATE = ['ซ่อน', 'ล็อก', 'ใช้งานได้'];
+function renderPerms() {
+  $('#perm-roles').innerHTML = PERM.data.roles.map(function(r) {
+    return '<button type="button" aria-pressed="' + (r === PERM.role) + '" class="' + (r === PERM.role ? 'on' : '') + '" onclick="PERM.role=' + jsArg(r) + ';renderPerms()">' +
+      escapeHtml(permRoleName(r)) + (PERM.edit[r] ? ' •' : '') + '</button>';
+  }).join('');
+  $('#perm-tools').innerHTML = [['on', 'อนุญาตทั้งหมด'], ['off', 'ปิดการมองเห็นทั้งหมด'], ['def', 'ค่าเริ่มต้น']].map(function(b) {
+    return '<button type="button" class="btn btn-secondary btn-sm" onclick="permAll(\'' + b[0] + '\')">' + b[1] + '</button>';
+  }).join('');
+  var group = '', html = '';
+  permFeatures().forEach(function(f) {
+    if (f.group !== group) { group = f.group; html += '<h4 class="perm-group">' + escapeHtml(group) + '</h4>'; }
+    var v = permValue(PERM.role, f.key), ch = PERM.edit[PERM.role] && PERM.edit[PERM.role][f.key] !== undefined;
+    var box = function(kind, label, on) {
+      return '<label><input type="checkbox" id="perm-' + kind + '-' + f.key + '" ' + (on ? 'checked ' : '') + 'onchange="permToggle(\'' + f.key + '\',\'' + kind + '\',this.checked)" aria-label="' +
+        label + ': ' + escapeHtml(f.label) + '"> ' + label + '</label>';
+    };
+    html += '<div class="perm-row' + (ch ? ' changed' : '') + '"><div class="perm-name"><b>' + escapeHtml(f.label) + '</b><small>' + escapeHtml(f.hint) + '</small></div>' +
+      '<div class="perm-checks">' + box('see', 'มองเห็น', v > 0) + box('use', 'อนุญาต', v === 2) + '<span class="perm-state s' + v + '">' + PERM_STATE[v] + '</span></div></div>';
+  });
+  $('#perm-list').innerHTML = html;
+  var n = permCount();
+  $('#perm-save').hidden = !n;
+  $('#perm-dirty').textContent = n ? 'ยังไม่ได้บันทึก ' + n + ' รายการ' : '';
+}
+function permSet(role, key, v) {
+  permPut(role, key, v);
+  PERM.data.features.forEach(function(f) {
+    if (f.roles.indexOf(role) === -1) return;
+    if (v === 2 && f.key === PERM.data.features.filter(function(x) { return x.key === key; })[0].needs && permValue(role, f.key) !== 2) permSet(role, f.key, 2);   // อนุญาตแล้วต้องเปิดรายการที่ต้องใช้ร่วมด้วย
+    if (v !== 2 && f.needs === key && permValue(role, f.key) > v) permPut(role, f.key, v);   // ปิดรายการหลัก → ปิดรายการที่พึ่งพา
+  });
+}
+function permToggle(key, kind, on) {
+  var v = permValue(PERM.role, key);
+  permSet(PERM.role, key, kind === 'see' ? (on ? Math.max(v, 1) : 0) : (on ? 2 : 1));   // อนุญาต = ต้องมองเห็น · ปิดการมองเห็น = ไม่อนุญาต
+  renderPerms();
+  var el = document.getElementById('perm-' + kind + '-' + key); if (el) el.focus();
+}
+function permAll(mode) {
+  permFeatures().forEach(function(f) {
+    permPut(PERM.role, f.key, mode === 'on' ? 2 : mode === 'off' ? 0 : PERM.data.defaults[PERM.role][f.key]);
+  });
+  renderPerms();
+}
+function discardPerms() { PERM.edit = {}; renderPerms(); }
+function savePerms() {
+  var changes = PERM.edit, lines = [];
+  Object.keys(changes).forEach(function(r) {
+    PERM.data.features.forEach(function(f) {
+      if (changes[r][f.key] !== undefined) lines.push('<li><b>' + escapeHtml(permRoleName(r)) + '</b> · ' + escapeHtml(f.label) + ': ' + PERM_STATE[PERM.data.levels[r][f.key]] + ' → <b>' + PERM_STATE[changes[r][f.key]] + '</b></li>');
+    });
+  });
+  Swal.fire({
+    title: 'บันทึกสิทธิ์ ' + lines.length + ' รายการ', icon: 'question',
+    html: '<ul style="text-align:left;margin:0;padding-left:20px;max-height:45vh;overflow:auto;line-height:1.7;">' + lines.join('') + '</ul>',
+    showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', ...SWAL
+  }).then(function(r) {
+    if (!r.isConfirmed) return;
+    showLoading('กำลังบันทึก...');
+    callServer('savePermissions', APP.token, changes).then(function(d) {
+      Swal.close();
+      if (!d || !d.success) { toast('error', (d && d.message) || 'บันทึกไม่สำเร็จ'); return; }
+      PERM.data = d; PERM.edit = {};
+      renderPerms();
+      toast('success', 'บันทึกสิทธิ์แล้ว มีผลกับทุกบัญชีทันที');
+    }).catch(function(e) { Swal.close(); toast('error', 'บันทึกไม่สำเร็จ: ' + ((e && e.message) || '')); });
   });
 }
 

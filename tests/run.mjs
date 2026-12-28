@@ -134,6 +134,59 @@ try {
   check('บทบาทสถานศึกษาต้องมีหน่วยงาน', (await rpc('updateUser', tok.t_admin, 't_school0', { fullname: 'ก' })).result?.success === false);
   check('เพิ่มผู้ใช้สถานศึกษาโดยไม่เลือกหน่วยงานไม่ได้', (await rpc('addUser', tok.t_admin, { username: 'new1', fullname: 'ก', role: 'school', password: PW })).result?.success === false);
 
+  console.log('สิทธิ์ตามบทบาท');
+  const setP = (ch, u = 't_admin') => rpc('savePermissions', tok[u], ch);
+  const P0 = (await rpc('getPermissions', tok.t_admin)).result;
+  check('ค่าเริ่มต้นตรงกับกฎเดิม', P0.levels.province.report_approve === 2 && P0.levels.affiliation.report_approve === 0 && P0.levels.district.alert_send === 0 && P0.levels.public.dashboard === 2 && P0.levels.reporter.report_create === 2, P0.levels);
+  const noAdmin = await Promise.all(['t_prov', 't_dist', 't_rep', 'public'].flatMap((u) => [setP({ [u === 'public' ? 'public' : 'province']: { report_delete: 2 } }, u), rpc('getPermissions', tok[u])]));
+  check('ผู้ที่ไม่ใช่ผู้ดูแลระบบดู/แก้สิทธิ์ไม่ได้', noAdmin.every((r) => !r.ok), noAdmin);
+  check('แก้สิทธิ์ผ่านช่องทางตั้งค่าทั่วไปไม่ได้', (await rpc('saveSetting', tok.t_admin, 'permissions', '{}')).result?.success === false);
+  const fresh = (u, o = {}) => rpc('createReport', tok[u], mk({ school_id: 's6', ...o }));
+  const rp = (await fresh('t_rep')).result.reportId, rp2 = (await fresh('t_rep')).result.reportId, rDist = (await fresh('t_dist')).result.reportId;
+  // ปิด/ล็อก แล้วต้องมีผลทันทีกับ session เดิม
+  const sv = (await setP({
+    district: { report_approve: 1, sos_view: 0, report_delete: 2 }, affiliation: { report_approve: 2, sos_handle: 1, schools_view: 2, schools_edit: 2 }, reporter: { report_edit: 0, export: 1 },
+    public: { dashboard: 0, report_create: 2, report_delete: 2 }, school: { report_create: 0, sos_view: 2 }, province: { schools_view: 2, reports: 0 }, admin: { reports: 0 }, xxx: { reports: 2 },
+  })).result;
+  check('บันทึกสิทธิ์ และตัดค่าที่บทบาทนั้นใช้ไม่ได้', sv.success && sv.levels.public.report_create === 0 && sv.levels.public.report_delete === 0 && sv.levels.school.sos_view === 0 && !sv.levels.admin && !sv.levels.xxx, sv);
+  check('ปิดรายการหลัก รายการที่พึ่งพาถูกล็อก', sv.levels.province.report_approve === 1 && sv.levels.district.sos_handle === 1, sv.levels);
+  const off = async (name, u, fn, ...a) => { const r = await rpc(fn, tok[u], ...a); check(name, !r.ok && ['PERM_OFF', 'ACCESS_DENIED', 'LOGIN_REQUIRED'].includes(r.error), r); };
+  await Promise.all([
+    off('อำเภอถูกปิดรับเรื่อง', 't_dist', 'approveReport', rp, 'approved'), off('ผู้รายงานถูกปิดส่งออก', 't_rep', 'exportCSV', {}), off('สาธารณะถูกปิดแดชบอร์ด', 'public', 'getStats'),
+    off('สถานศึกษาถูกปิดสร้างรายงาน', 't_school', 'createReport', mk()), off('จังหวัดถูกปิดดูรายงาน', 't_prov', 'getReports', {}), off('สาธารณะลบไม่ได้แม้ส่งค่าอนุญาต', 'public', 'deleteReport', rp),
+    off('ผู้รายงานลบไม่ได้โดยค่าเริ่มต้น', 't_rep', 'deleteReport', rp), off('สาธารณะยังสร้างรายงานไม่ได้', 'public', 'createReport', mk()),
+  ]);
+  check('ผู้ดูแลระบบไม่ถูกจำกัด', (await rpc('getReports', tok.t_admin, {})).ok);
+  check('ปิดแก้ไข: รายงานที่เพิ่งสร้างยังแนบข้อมูลต่อได้ แต่ฉบับเก่าแก้ไม่ได้', (await rpc('saveDamages', tok.t_rep, rp, [])).ok);
+  sql(`UPDATE reports SET created_at = '${new Date(Date.now() - 2 * 3600e3).toISOString()}' WHERE id = '${rp}'`);
+  await off('ปิดแก้ไข: ฉบับเก่าแก้ไม่ได้', 't_rep', 'updateReport', rp, { water_level_cm: 5 });
+  check('อำเภอที่ได้สิทธิ์ลบ: ลบในพื้นที่ตนได้', (await rpc('deleteReport', tok.t_dist, rp2)).result?.success);
+  check('อำเภออื่นลบนอกพื้นที่ไม่ได้', (await rpc('deleteReport', tok.t_dist2, rp)).result?.success === false);
+  check('ลบรายงานที่รับเรื่องแล้วไม่ได้', (await rpc('deleteReport', tok.t_dist, id.t_rep)).result?.success === false);
+  // หน่วยงานจำลองทุกแห่งอยู่ สพป.นธ 1 → ย้ายบางรายการไปสังกัดอื่นเพื่อตรวจขอบเขต
+  await rpc('updateReport', tok.t_admin, rDist, { affiliation: 'สังกัดอื่น' });
+  sql("UPDATE schools SET affiliation_id = NULL WHERE id = 's20'");
+  check('สังกัดที่ได้สิทธิ์: รับเรื่องในสังกัดตนได้ นอกสังกัดไม่ได้', (await rpc('approveReport', tok.t_aff, rp, 'approved')).result?.success && (await rpc('approveReport', tok.t_aff, rDist, 'approved')).result?.success === false);
+  check('ทะเบียน: สังกัดแก้หน่วยงานนอกสังกัดไม่ได้ เพิ่มแล้วเป็นของสังกัดตน', (await rpc('updateSchool', tok.t_aff, 's20', { name: 'x' })).result?.success === false && (await rpc('addSchool', tok.t_aff, { name: 'หน่วยงานสิทธิ์', province: PROV, district: 'ระแงะ', place_type: 'วัด' })).result?.success);
+  await off('ทะเบียน: จังหวัดที่ดูได้อย่างเดียวแก้ไม่ได้', 't_prov', 'updateSchool', 's20', { name: 'x' });
+  const st = async (u, path, o = {}) => (await call('/api/admin' + path, { headers: as(u), ...o })).status;
+  const alertBody = { level: 'info', title: 'ทดสอบสิทธิ์', push: false, districts: ['แว้ง'] };
+  check('หน้าเจ้าหน้าที่: SOS / ประกาศ / สายด่วน / ศูนย์พักพิง ตามสิทธิ์', (await Promise.all([
+    st('t_dist', '/sos'), st('t_aff', '/sos'), st('t_aff', '/sos/sos_wait', { method: 'PATCH', body: { status: 'acknowledged' } }), st('t_dist', '/alerts', { method: 'POST', body: alertBody }),
+    st('t_prov', '/hotlines', { method: 'POST', body: { name: 'x', phone: '1784' } }), st('t_prov', '/shelters', { method: 'POST', body: {} }),
+  ])).join() === '403,200,403,403,403,403');
+  await setP({ district: { alert_send: 2 } });
+  check('อำเภอที่ได้สิทธิ์ประกาศ: บังคับเป็นอำเภอตน และยุติประกาศของผู้อื่นไม่ได้', await (async () => {
+    const mine = (await call('/api/admin/alerts', { method: 'POST', headers: as('t_dist'), body: alertBody })).j.id;
+    const row = sql(`SELECT districts FROM alerts WHERE id = '${mine}'`)[0];
+    const other = await st('t_dist2', `/alerts/${mine}/expire`, { method: 'POST', body: {} }), own = await st('t_dist', `/alerts/${mine}/expire`, { method: 'POST', body: {} });
+    return row.districts === '["ระแงะ"]' && other === 403 && own === 200;
+  })());
+  // คืนค่าเริ่มต้น
+  const back = (await setP(P0.defaults)).result;
+  check('คืนค่าเริ่มต้นได้', JSON.stringify(back.levels) === JSON.stringify(P0.levels) && sql("SELECT value FROM settings WHERE key = 'permissions'")[0].value === '{}');
+  check('คืนค่าแล้วใช้งานได้ตามเดิม', (await rpc('getReports', tok.t_prov, {})).ok && (await rpc('getStats', tok.public)).ok);
+
   console.log('SOS');
   const sos = (o = {}, h) => call('/api/sos', { method: 'POST', headers: h, body: { client_id: crypto.randomUUID(), phone: '0800000000', lat: 6.297, lng: 101.724, needs: ['อพยพ'], ...o } });
   const al = await call('/api/admin/alerts', { method: 'POST', headers: as('t_admin'), body: { level: 'severe', title: 'ทดสอบ', message: 'ทดสอบ', districts: [] } });

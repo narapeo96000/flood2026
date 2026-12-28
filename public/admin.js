@@ -46,7 +46,9 @@ async function onLogin(e) {
 }
 
 /* ---------- แท็บ ---------- */
+const can = (k) => !k || me.perms?.[k] === 2;
 function showTab(name) {
+  if (!can($(`[data-tab="${name}"]`)?.dataset.perm)) return;
   $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   $$('.tab').forEach((t) => (t.hidden = t.id !== 'tab-' + name));
   if (name === 'sos') { loadSOS(); setTimeout(() => sosMap?.invalidateSize(), 50); }
@@ -60,6 +62,12 @@ function showTab(name) {
 }
 function applyRoles() {
   $$('[data-role]').forEach((el) => (el.hidden = !el.dataset.role.split(',').includes(me.role)));
+  // สิทธิ์ที่ผู้ดูแลระบบกำหนด: 0 = ซ่อน · 1 = แสดงแต่ล็อก · 2 = ใช้งานได้
+  $$('[data-perm]').forEach((el) => {
+    const lv = me.perms?.[el.dataset.perm] || 0, tab = el.dataset.tab;
+    el.hidden = tab ? !lv : lv !== 2;
+    if (tab) { el.disabled = lv === 1; el.title = lv === 1 ? 'ผู้ดูแลระบบยังไม่อนุญาต' : ''; }
+  });
 }
 
 /* ---------- SOS ---------- */
@@ -122,7 +130,7 @@ function renderSOS(list) {
       ${s.note ? `<p>📝 ${esc(s.note)}</p>` : ''}
       <p>${gmap ? `📍 <a href="${gmap}" target="_blank" rel="noopener">เปิดแผนที่นำทาง</a> (±${Math.round(s.accuracy_m || 0)} ม.)` : '📍 ไม่มีพิกัด'}</p>
       <p class="muted">สถานะ: ${esc(STATUS_TH[s.status] || s.status)}${s.handled_by ? ' โดย ' + esc(s.handled_by) + ' ' + esc(thTime(s.handled_at)) : ''}</p>
-      <div class="actions">
+      <div class="actions" ${can('sos_handle') ? '' : 'style="display:none"'}>
         ${s.status !== 'acknowledged' ? `<button class="btn small" data-act="acknowledged">รับเรื่อง</button>` : ''}
         ${s.status !== 'resolved' ? `<button class="btn small" data-act="resolved">ช่วยเหลือแล้ว</button>` : ''}
         ${s.status !== 'invalid' ? `<button class="btn small ghost" data-act="invalid">ไม่ใช่เหตุจริง</button>` : ''}
@@ -151,14 +159,14 @@ function renderSOS(list) {
 async function loadAlerts() {
   const { alerts } = await api('/admin/alerts');
   const now = Date.now();
-  const canEdit = ['admin', 'province'].includes(me.role);
+  const canEdit = (a) => can('alert_send') && (['admin', 'province'].includes(me.role) || a.created_by === me.uid);
   $('#alert-list').innerHTML = alerts.length ? alerts.map((a) => {
     const active = !a.expires_at || Date.parse(a.expires_at) > now;
     return `<div class="card alert ${esc(a.level)} ${active ? '' : 'off'}">
       <h3>${esc(a.title)}</h3>${a.message ? `<p>${esc(a.message)}</p>` : ''}
       <div class="meta">${esc(LEVEL_TH[a.level] || a.level)} · ${a.districts.length ? 'อ.' + a.districts.map(esc).join(', ') : 'ทั้งจังหวัด'} · ${esc(thTime(a.created_at))}
         · ${active ? 'แสดงถึง ' + esc(thTime(a.expires_at)) : 'หมดอายุแล้ว'} · ${a.source === 'auto' ? 'อัตโนมัติ' : 'เจ้าหน้าที่'}${a.pushed_at ? ' · ส่ง Push แล้ว' : ''}</div>
-      ${active && canEdit ? `<div class="actions" style="margin-top:6px"><button class="btn small ghost" data-expire="${esc(a.id)}">ยุติประกาศ</button></div>` : ''}
+      ${active && canEdit(a) ? `<div class="actions" style="margin-top:6px"><button class="btn small ghost" data-expire="${esc(a.id)}">ยุติประกาศ</button></div>` : ''}
     </div>`;
   }).join('') : '<p class="muted">ยังไม่มีประกาศ</p>';
   $$('[data-expire]').forEach((b) => (b.onclick = async () => {
@@ -463,10 +471,11 @@ async function start(user) {
   $('#who').textContent = `${me.fullname} · ${me.role}${me.district ? ' · อ.' + me.district : ''}`;
   applyRoles();
   if (!sosMap) initSosMap();
-  showTab('sos');
+  const first = $$('.tabs [data-tab]').find((b) => !b.hidden && !b.disabled);
+  if (first) showTab(first.dataset.tab);
   if (me.role === 'admin') loadRegs().catch(() => {}); // แสดงจำนวนคำขอรออนุมัติบนแท็บ
   clearInterval(poll);
-  poll = setInterval(loadSOS, 20000); // ทุกแท็บ และแม้พับหน้าต่างไว้: ต้องได้ยินเสียงเมื่อมี SOS ใหม่
+  if (can('sos_view')) poll = setInterval(loadSOS, 20000); // ทุกแท็บ และแม้พับหน้าต่างไว้: ต้องได้ยินเสียงเมื่อมี SOS ใหม่
 }
 
 async function main() {

@@ -3,6 +3,7 @@
    - error ใช้รหัสเดิม: SESSION_EXPIRED, ACCESS_DENIED, REPORT_LOCKED, NOT_FOUND, INVALID_REPORT */
 import type { Env } from '../types';
 
+import { FN_PERM, PERM_KEY, type Perms, applies, parseOverrides, permsOf } from '../lib/perms';
 import { randomToken, sha256Hex } from '../lib/util';
 
 export class RpcError extends Error {}
@@ -19,7 +20,11 @@ export interface S {
   affiliation_id: string;
   pid: string;
   tokenHash: string;
+  /** สิทธิ์ตามที่ผู้ดูแลระบบกำหนด (lib/perms.ts) */
+  perms?: Perms;
 }
+/** ผู้ใช้นี้ได้รับอนุญาตให้ใช้ส่วนนี้หรือไม่ */
+export const can = (s: { perms?: Perms }, key: string) => s.perms?.[key] === 2;
 
 export interface Ctx {
   env: Env;
@@ -27,6 +32,8 @@ export interface Ctx {
   origin: string;
   ip: string;
   waitUntil: (p: Promise<unknown>) => void;
+  /** ชื่อฟังก์ชัน RPC ที่เรียก (ใช้ตรวจสิทธิ์ใน requireAuth) */
+  fn?: string;
   /** token จาก cookie (ใช้ร่วมกับหน้าเจ้าหน้าที่) และตัวตั้ง cookie — มีเฉพาะเมื่อเรียกผ่าน HTTP */
   cookieToken?: string;
   /** ผู้เรียกที่ยืนยันตัวตนแล้ว (ใช้บันทึก usage_log) */
@@ -193,7 +200,8 @@ export async function validateSession(ctx: Ctx, token: unknown): Promise<S | nul
   const row = await ctx.db
     .prepare(
       `SELECT s.user_id, s.pid, s.ver, s.expires_at, s.idle_sec, s.last_seen,
-              u.username, u.fullname, u.role, u.province, u.district, u.school_id, u.affiliation_id, u.status, u.session_version
+              u.username, u.fullname, u.role, u.province, u.district, u.school_id, u.affiliation_id, u.status, u.session_version,
+              (SELECT value FROM settings WHERE key = '${PERM_KEY}') AS perm_json
        FROM sessions s LEFT JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`
     )
     .bind(h)
@@ -212,13 +220,16 @@ export async function validateSession(ctx: Ctx, token: unknown): Promise<S | nul
   if (now - row.last_seen > 5 * 60e3) {
     ctx.waitUntil(ctx.db.prepare('UPDATE sessions SET last_seen = ? WHERE token_hash = ?').bind(now, h).run());
   }
+  const over = parseOverrides(row.perm_json);
   if (!row.user_id) {
     return {
+      perms: permsOf('public', over),
       userId: 'public', username: 'public', fullname: 'ผู้รายงาน (ทั่วไป)', role: 'reporter',
       province: '', district: '', school_id: '', affiliation_id: '', pid: row.pid || '', tokenHash: h,
     };
   }
   return {
+    perms: permsOf(row.role, over),
     userId: row.user_id, username: row.username || '', fullname: row.fullname || row.username || '', role: row.role,
     province: row.province || '', district: row.district || '', school_id: row.school_id || '',
     affiliation_id: row.affiliation_id || '', pid: '', tokenHash: h,
@@ -229,6 +240,12 @@ export async function requireAuth(ctx: Ctx, token: unknown) {
   const s = await validateSession(ctx, token);
   if (!s) throw fail('SESSION_EXPIRED');
   ctx.actor = { userId: s.userId, username: s.username, role: s.role };
+  const need = ctx.fn ? FN_PERM[ctx.fn] : undefined;
+  if (need && !can(s, need)) {
+    const isPublic = s.userId === 'public';
+    if (isPublic && need === 'report_create') throw fail('LOGIN_REQUIRED');
+    throw fail(applies(isPublic ? 'public' : s.role, need) ? 'PERM_OFF' : 'ACCESS_DENIED');
+  }
   return s;
 }
 export async function requireRole(ctx: Ctx, token: unknown, roles: string[]) {
@@ -239,6 +256,7 @@ export async function requireRole(ctx: Ctx, token: unknown, roles: string[]) {
 export const userView = (s: S) => ({
   id: s.userId, username: s.username, fullname: s.fullname, role: s.role,
   province: s.province, district: s.district, school_id: s.school_id, affiliation_id: s.affiliation_id,
+  perms: s.perms,
 });
 
 /* ---------------- กฎสิทธิ์รายงาน (AccessControl.gs) ---------------- */
@@ -274,8 +292,21 @@ export function inScope(s: S, r: any) {
 /** ผู้สร้างรายงานเห็นรายงานของตนเสมอ ไม่ว่าบทบาทใด */
 export const canSeeReport = (s: S, r: any) => inScope(s, r) || isOwner(s, r);
 export const scopeReports = (s: S, list: any[]) => list.filter((r) => inScope(s, r));
-/** รับเรื่อง/ไม่รับ: admin ทุกฉบับ · จังหวัด/อำเภอเฉพาะพื้นที่ตน และไม่ใช่รายงานที่ตนสร้างเอง */
-export const canApprove = (s: S, r: any) => s.role === 'admin' || (['province', 'district'].includes(s.role) && inScope(s, r) && !isOwner(s, r));
+/** รับเรื่อง/ไม่รับ: admin ทุกฉบับ · บทบาทที่ได้รับอนุญาต เฉพาะพื้นที่ตน และไม่ใช่รายงานที่ตนสร้างเอง */
+export const canApprove = (s: S, r: any) => s.role === 'admin' || (can(s, 'report_approve') && inScope(s, r) && !isOwner(s, r));
+/** ลบ: admin ทุกฉบับ · บทบาทที่ได้รับอนุญาต เฉพาะขอบเขตตนและยังไม่รับเรื่อง */
+export const canDelete = (s: S, r: any) =>
+  s.role === 'admin' || (s.userId !== 'public' && can(s, 'report_delete') && canSeeReport(s, r) && !LOCKED_STATUSES.includes(norm(r.status)));
+/** หน่วยงานในทะเบียนที่อยู่ในความรับผิดชอบ */
+export function schoolInScope(s: S, x: any) {
+  switch (s.role) {
+    case 'admin': return true;
+    case 'province': return !!s.province && norm(x.province) === norm(s.province);
+    case 'district': return !!s.district && norm(x.province) === norm(s.province) && norm(x.district) === norm(s.district);
+    case 'affiliation': return !!s.affiliation_id && norm(x.affiliation_id) === s.affiliation_id;
+    default: return false;
+  }
+}
 export const isPublicVisible = (r: any) => norm(r.status) === 'approved';
 export const canReadReport = (s: S, r: any) => canSeeReport(s, r) || (s.userId === 'public' && PUBLIC_DASHBOARD && isPublicVisible(r));
 
@@ -318,6 +349,9 @@ export async function assertReportAccess(ctx: Ctx, s: S, reportId: unknown, mode
   if (mode === 'write') {
     if (s.userId === 'public' && !PUBLIC_CAN_REPORT) throw fail('LOGIN_REQUIRED');
     if (!WRITE_ROLES.includes(s.role) && !isOwner(s, r)) throw fail('ACCESS_DENIED');
+    // ไม่มีสิทธิ์แก้ไข แต่สร้างรายงานได้ → ยังแนบรูป/ความเสียหาย/ส่งซ้ำของฉบับที่เพิ่งสร้างได้ 1 ชั่วโมง
+    const justCreated = isOwner(s, r) && Date.now() - Date.parse(r.created_at) < 3600e3;
+    if (!can(s, 'report_edit') && !(can(s, 'report_create') && justCreated)) throw fail('PERM_OFF');
     if (s.role !== 'admin' && LOCKED_STATUSES.includes(norm(r.status))) throw fail('REPORT_LOCKED');
   }
   return r;

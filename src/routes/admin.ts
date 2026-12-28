@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
-import { audit, createSession, destroySession, hashPassword, readSession, requireRole, STAFF_ROLES, type Session, verifyPassword } from '../lib/auth';
+import { audit, createSession, destroySession, hashPassword, readSession, requirePerm, requireRole, STAFF_ROLES, type Session, verifyPassword } from '../lib/auth';
 import { enqueuePush, processPushJobs, sosDeviceCount } from '../lib/push';
 import { approvalMessage, linePush } from '../lib/linepush';
 import { possibleDistricts, refreshSources } from '../lib/sources';
@@ -70,7 +70,9 @@ export const adminRoutes = new Hono<AppEnv>();
 adminRoutes.use('*', requireRole(STAFF_ROLES));
 
 const ADMIN_ONLY = requireRole(['admin']);
-const CAN_ALERT = requireRole(['admin', 'province']);
+const CAN_ALERT = requirePerm('alert_send');
+const CAN_SHELTER = requirePerm('shelter_edit');
+const CAN_HOTLINE = requirePerm('hotline_edit');
 
 /* บันทึกการใช้งาน (เฉพาะ admin): ?user=ชื่อผู้ใช้/LINE ID &action= &from=YYYY-MM-DD &to= &limit= &format=csv */
 adminRoutes.get('/usage-log', ADMIN_ONLY, async (c) => {
@@ -100,7 +102,7 @@ function inSosArea(s: Session, r: any) {
   return r.lat != null && r.lng != null && possibleDistricts(r.lat, r.lng).includes(s.district);
 }
 
-adminRoutes.get('/sos', async (c) => {
+adminRoutes.get('/sos', requirePerm('sos_view'), async (c) => {
   const s = c.get('session');
   const status = c.req.query('status') || 'open';
   const where =
@@ -114,7 +116,7 @@ adminRoutes.get('/sos', async (c) => {
   });
 });
 
-adminRoutes.patch('/sos/:id', async (c) => {
+adminRoutes.patch('/sos/:id', requirePerm('sos_handle'), async (c) => {
   const s = c.get('session');
   const b = await c.req.json<any>().catch(() => ({}));
   const status = str(b.status, 20);
@@ -149,7 +151,11 @@ adminRoutes.post('/alerts', CAN_ALERT, async (c) => {
   }
   const { results: ds } = await c.env.DB.prepare('SELECT name FROM districts').all<{ name: string }>();
   const valid = new Set(ds.map((d) => d.name));
-  const districts: string[] = Array.isArray(b.districts) ? b.districts.map(String).filter((d: string) => valid.has(d)) : [];
+  let districts: string[] = Array.isArray(b.districts) ? b.districts.map(String).filter((d: string) => valid.has(d)) : [];
+  if (s.role === 'district') {   // ระดับอำเภอประกาศได้เฉพาะอำเภอตน
+    if (!s.district || !valid.has(s.district)) return c.json({ error: 'invalid', message: 'บัญชีนี้ยังไม่ได้กำหนดอำเภอ' }, 400);
+    districts = [s.district];
+  }
   const hours = num(b.expires_hours, 1, 24 * 14) ?? 24;
   const id = newId('al_');
   const push = b.push !== false;
@@ -170,6 +176,11 @@ adminRoutes.post('/alerts', CAN_ALERT, async (c) => {
 
 adminRoutes.post('/alerts/:id/expire', CAN_ALERT, async (c) => {
   const id = c.req.param('id');
+  const s = c.get('session');
+  if (!['admin', 'province'].includes(s.role)) {
+    const a = await c.env.DB.prepare('SELECT created_by FROM alerts WHERE id = ?').bind(id).first<{ created_by: string | null }>();
+    if (a?.created_by !== s.uid) return c.json({ error: 'forbidden', message: 'ยุติได้เฉพาะประกาศที่ท่านออกเอง' }, 403);
+  }
   await c.env.DB.prepare("UPDATE alerts SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").bind(id).run();
   await audit(c.env.DB, c.get('session').uid, 'alert_expire', id);
   return c.json({ ok: true });
@@ -236,7 +247,7 @@ adminRoutes.get('/shelters', async (c) => {
   return c.json({ shelters: results });
 });
 
-adminRoutes.post('/shelters', ADMIN_ONLY, async (c) => {
+adminRoutes.post('/shelters', CAN_SHELTER, async (c) => {
   const { cleanShelter, upsertShelterStmt } = await import('../lib/shelters');
   const b = await c.req.json<any>().catch(() => ({}));
   const s = cleanShelter(b);
@@ -247,7 +258,7 @@ adminRoutes.post('/shelters', ADMIN_ONLY, async (c) => {
 });
 
 /** นำเข้า CSV: จับคู่กับรายการเดิมด้วย ชื่อ+อำเภอ (มีอยู่แล้ว = ปรับปรุง) */
-adminRoutes.post('/shelters/import', ADMIN_ONLY, async (c) => {
+adminRoutes.post('/shelters/import', CAN_SHELTER, async (c) => {
   const { cleanShelter, upsertShelterStmt, parseShelterCsv } = await import('../lib/shelters');
   const b = await c.req.json<any>().catch(() => ({}));
   const { rows, unknownHeads } = parseShelterCsv(str(b.csv, 400000));
@@ -269,7 +280,7 @@ adminRoutes.post('/shelters/import', ADMIN_ONLY, async (c) => {
   return c.json({ ok: true, added, updated, errors: errors.slice(0, 20), unknownHeads });
 });
 
-adminRoutes.delete('/shelters/:id', ADMIN_ONLY, async (c) => {
+adminRoutes.delete('/shelters/:id', CAN_SHELTER, async (c) => {
   const id = c.req.param('id');
   await c.env.DB.prepare('DELETE FROM shelters WHERE id = ?').bind(id).run();
   await audit(c.env.DB, c.get('session').uid, 'shelter_delete', id);
@@ -281,7 +292,7 @@ adminRoutes.get('/hotlines', async (c) => {
   return c.json({ hotlines: results });
 });
 
-adminRoutes.post('/hotlines', ADMIN_ONLY, async (c) => {
+adminRoutes.post('/hotlines', CAN_HOTLINE, async (c) => {
   const b = await c.req.json<any>().catch(() => ({}));
   const name = str(b.name, 120);
   const phone = str(b.phone, 30);
@@ -298,7 +309,7 @@ adminRoutes.post('/hotlines', ADMIN_ONLY, async (c) => {
   return c.json({ ok: true, id });
 });
 
-adminRoutes.delete('/hotlines/:id', ADMIN_ONLY, async (c) => {
+adminRoutes.delete('/hotlines/:id', CAN_HOTLINE, async (c) => {
   const id = c.req.param('id');
   await c.env.DB.prepare('DELETE FROM hotlines WHERE id = ?').bind(id).run();
   await audit(c.env.DB, c.get('session').uid, 'hotline_delete', id);
