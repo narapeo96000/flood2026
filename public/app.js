@@ -408,9 +408,10 @@ function renderFlood() {
   $('#flood-time').textContent = f.generated_at ? 'อัปเดต ' + ago(f.generated_at) : '';
   const cell = (v, label, cls = '') => `<div class="stat ${cls}"><b>${fmt(v)}</b><span>${label}</span></div>`;
   const bs = f.byStatus || {};
+  const waiting = f.latest ? f.latest.filter((r) => r.status === 'pending').length : bs.pending || 0;   // นับเป็นหน่วยงาน ให้ตรงกับรายการด้านล่าง
   $('#flood-stats').innerHTML =
     cell(st.totalPlaces ?? bs.approved, 'แห่งที่ท่วมอยู่', st.totalPlaces ? 'warn' : 'ok') +
-    cell(bs.pending ?? 0, '⏳ รอยืนยัน', bs.pending ? 'warn' : '') +
+    cell(waiting, '⏳ แห่งที่รอยืนยัน', waiting ? 'warn' : '') +
     cell(st.severeCount, 'ท่วมหนัก ≥60 ซม.', st.severeCount ? 'bad' : '') +
     cell(st.riskCount, 'เสี่ยง 30–59 ซม.', st.riskCount ? 'warn' : '') +
     cell(tc.closed, 'หยุดทำการสอน', tc.closed ? 'bad' : '') +
@@ -420,16 +421,42 @@ function renderFlood() {
   $('#flood-types').innerHTML = Object.keys(reg).map((t) =>
     `<span class="type-chip${by[t] ? ' has' : ''}">${PLACE_ICON[t] || '📍'} ${esc(t)} <b>${fmt(by[t] || 0)}</b><small>/${fmt(reg[t])}</small></span>`).join('');
   const pts = f.points || [];
-  $('#flood-list').innerHTML = pts.length
-    ? pts.slice(0, 15).map((p) => {
-        const sv = SEV[p.severity] || SEV.normal;
-        return `<li><span><b>${PLACE_ICON[p.place_type] || '📍'} ${esc(p.school_name)}</b><br><small class="muted">✅ ยืนยันแล้ว · อ.${esc(p.district || '-')} · ${thDateShort(p.report_date)}${p.teaching_status ? ' · ' + esc(p.teaching_status) : ''}</small></span>` +
-          `<span class="lvl" style="background:${sv[0]}">${fmt(p.water_level_cm)} ซม.</span></li>`;
-      }).join('')
-    : '<li><span class="muted">ยังไม่มีหน่วยงานที่รายงานว่าน้ำท่วมอยู่ (นับรายงานที่ยืนยันแล้วใน 30 วันล่าสุด)</span></li>';
+  renderFloodList();
   const noPin = pts.filter((p) => !p.lat || !p.lng).length;
   $('#flood-nopin').textContent = noPin ? `อีก ${fmt(noPin)} แห่งยังไม่มีพิกัด จึงไม่แสดงบนแผนที่ (ดูได้ในรายการด้านล่าง)` : '';
   drawFloodLayer();
+}
+
+/* รายงานล่าสุดของทุกหน่วยงาน พร้อมสถานะ */
+const REP_ST = { approved: ['✅', 'ยืนยัน'], pending: ['⏳', 'รอยืนยัน'], rejected: ['✖️', 'ยกเลิกรายงาน'] };
+const FLOOD_PAGE = 15;
+let floodFilter = '', floodShow = FLOOD_PAGE;
+function renderFloodList() {
+  const f = state.flood || {};
+  const all = f.latest || (f.points || []).map((p) => ({ ...p, status: 'approved' }));   // ข้อมูลออฟไลน์จากรุ่นก่อนไม่มี latest
+  const count = (k) => all.filter((r) => !k || r.status === k).length;
+  const box = $('#flood-filter');
+  box.innerHTML = [['', 'ทั้งหมด'], ...Object.entries(REP_ST).map(([k, v]) => [k, v[1]])].map(([k, label]) =>
+    `<button type="button" class="chip${k === floodFilter ? ' on' : ''}" aria-pressed="${k === floodFilter}" data-st="${k}">${label} ${fmt(count(k))}</button>`).join('');
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-st]');
+    if (!b) return;
+    floodFilter = b.dataset.st; floodShow = FLOOD_PAGE;
+    renderFloodList();
+    $(`#flood-filter [data-st="${floodFilter}"]`).focus();
+  };
+  const list = all.filter((r) => !floodFilter || r.status === floodFilter);
+  $('#flood-list').innerHTML = list.slice(0, floodShow).map((p) => {
+    const st = REP_ST[p.status] || REP_ST.pending, sv = SEV[p.severity] || SEV.normal;
+    return `<li class="rep-${esc(p.status)}"><span><b>${PLACE_ICON[p.place_type] || '📍'} ${esc(p.school_name)}</b>` +
+      `<small>อ.${esc(p.district || '-')} · ${thDateShort(p.report_date)}${p.teaching_status ? ' · ' + esc(p.teaching_status) : ''}</small></span>` +
+      `<span class="rep-side"><span class="rep-st">${st[0]} ${st[1]}</span>` +
+      (p.status === 'rejected' ? '' : `<span class="lvl" style="background:${sv[0]}">${fmt(p.water_level_cm)} ซม.</span>`) + '</span></li>';
+  }).join('') || `<li><span class="muted">${all.length ? 'ไม่มีรายงานในสถานะนี้' : 'ยังไม่มีหน่วยงานรายงานเข้ามา'}</span></li>`;
+  const more = $('#flood-more'), left = list.length - floodShow;
+  more.hidden = left <= 0;
+  more.textContent = `แสดงเพิ่ม (เหลือ ${fmt(left)} แห่ง)`;
+  more.onclick = () => { floodShow += 50; renderFloodList(); };
 }
 
 function drawFloodLayer() {

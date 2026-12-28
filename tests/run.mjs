@@ -118,12 +118,19 @@ try {
   const unit9 = (await rpc('getSchools', tok.t_admin)).result.find((x) => x.id === 's9');
   check('รับเรื่องแล้วเติมพิกัดที่ว่างในทะเบียน', unit9.lat === 6.25 && unit9.lng === 101.75, unit9);
   await rpc('createReport', tok.t_rep, mk({ school_id: 's12', report_date: day(-40) }));
-  await rpc('createReport', tok.t_rep, mk({ school_id: 's15', report_date: day(-5), flood_start: day(-9), flood_end: day(-3) }));
+  const r15 = await rpc('createReport', tok.t_rep, mk({ school_id: 's15', report_date: day(-5), flood_start: day(-9), flood_end: day(-3) }));
   const s2 = await stats();
   check('รายงานเกิน 30 วัน หรือน้ำลดแล้ว ไม่นับเป็นสถานการณ์ปัจจุบัน', s2.totalPlaces === 2, s2);
   check('แผนที่: จุดเดียวต่อหน่วยงาน', (await rpc('getMapData', tok.t_admin)).result.length === 2);
+  await rpc('approveReport', tok.t_admin, r15.result.reportId, 'rejected');
   const pub = (await call('/api/flood-summary')).j;
   check('หน้าประชาชน: เฉพาะที่รับเรื่องแล้ว และไม่มีข้อมูลผู้รายงาน', pub.stats.totalPlaces === 2 && !JSON.stringify(pub).includes('ทดสอบ t_'), pub.stats);
+
+  const by = (st) => pub.latest.filter((r) => r.status === st);
+  check('หน้าประชาชน: รายงานล่าสุดครบทุกหน่วยงาน หน่วยงานละ 1 รายการ พร้อมสถานะ', by('rejected').length === 1 && by('pending').length >= 1 && by('approved').length >= 1 &&
+    new Set(pub.latest.map((r) => r.school_name)).size === pub.latest.length, pub.latest);
+  check('หน้าประชาชน: รายงานที่ยกเลิกไม่มีตัวเลข และไม่มีรหัส/ข้อมูลบุคคล', by('rejected')[0].water_level_cm === undefined &&
+    pub.latest.every((r) => Object.keys(r).every((k) => ['place_type', 'school_name', 'district', 'report_date', 'status', 'water_level_cm', 'severity', 'teaching_status'].includes(k))), pub.latest);
 
   console.log('รายงาน: ตรวจข้อมูล');
   const bad = async (name, o) => { const r = await rpc('createReport', tok.t_rep, mk(o)); check(name, r.result?.success === false && r.result.message, r); };

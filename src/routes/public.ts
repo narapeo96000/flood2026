@@ -91,7 +91,7 @@ pub.get('/snapshot', async (c) => {
   });
 });
 
-/** สถานการณ์น้ำท่วมของหน่วยงาน (หน้าแรก) — เฉพาะรายงานที่รับเรื่องแล้ว แคชที่ edge 60 วินาที */
+/** สถานการณ์น้ำท่วมของหน่วยงาน (หน้าแรก) — ไม่มีข้อมูลบุคคล แคชที่ edge 60 วินาที */
 pub.get('/flood-summary', async (c) => {
   const cache = caches.default;
   const key = new Request(new URL('/api/flood-summary', c.req.url).toString());

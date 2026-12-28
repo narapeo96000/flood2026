@@ -143,6 +143,14 @@ dialog h2 { margin-top: 0; }
 .line-login { display: block; text-align: center; background: #06c755; color: #fff; text-decoration: none; margin-top: 10px; }
 
 /* ---------- เมนู 1: รายงานสถานการณ์น้ำท่วม ---------- */
+#flood-filter .chip { min-height: 44px; }
+#flood-more { width: 100%; min-height: 44px; }
+#flood-more[hidden] { display: none; }
+.rep-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none; }
+.rep-st { font-size: .85rem; font-weight: 600; white-space: nowrap; padding: 2px 9px; border-radius: 99px; background: #fff4e5; color: #8a3b00; }
+.rep-approved .rep-st { background: #e6f4e7; color: #1b5e20; }
+.rep-rejected .rep-st { background: #eceff2; color: #46525e; }
+.rep-rejected b { text-decoration: line-through; color: var(--muted); }
 .sit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .sit-head h2 { margin-top: 14px; }
 .flood-stats { grid-template-columns: repeat(3, 1fr); }

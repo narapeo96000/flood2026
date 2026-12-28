@@ -21,16 +21,17 @@ function dashboardReports(s: S, all: any[], province: unknown, affiliation: unkn
 
 /** รายงานเก่ากว่านี้ไม่ถือเป็นสถานการณ์ปัจจุบัน (ต้องตรงกับข้อความบนหน้าจอ) */
 export const CURRENT_DAYS = 30;
+const MAX_PUBLIC_LATEST = 500;
 
-/** รายงานล่าสุดที่ไม่ถูกปฏิเสธของแต่ละหน่วยงาน: หน่วยงานเดียวรายงานหลายครั้ง นับครั้งเดียว */
-export function latestPerUnit(reports: any[]) {
+/** รายงานล่าสุดของแต่ละหน่วยงาน (หน่วยงานเดียวรายงานหลายครั้ง นับครั้งเดียว) · ปกติไม่รวมฉบับที่ถูกปฏิเสธ */
+export function latestPerUnit(reports: any[], withRejected = false) {
   const m = new Map<string, any>();
   const key = (r: any) =>
     norm(r.school_id) || normSchoolCode(r.school_code) ||
     (norm(r.school_name) ? [placeTypeOf(r), norm(r.school_name).toLowerCase(), norm(r.district)].join('|') : 'id:' + r.id);
   const at = (r: any) => ymd(r.report_date) + '|' + String(r.created_at || '');
   for (const r of reports) {
-    if (norm(r.status) === 'rejected') continue;
+    if (!withRejected && norm(r.status) === 'rejected') continue;
     const k = key(r), old = m.get(k);
     if (!old || at(r) > at(old)) m.set(k, r);
   }
@@ -119,7 +120,8 @@ export async function getMapData(ctx: Ctx, token: unknown, province: unknown, af
   return mapPoints(currentReports(dashboardReports(s, all, province, affiliation)), schools);
 }
 
-/** สรุปสถานการณ์สำหรับหน้าแรก (ไม่ต้องเข้าสู่ระบบ): เฉพาะรายงานที่รับเรื่องแล้ว ไม่มีข้อมูลบุคคล */
+/** สรุปสถานการณ์สำหรับหน้าแรก (ไม่ต้องเข้าสู่ระบบ) ไม่มีข้อมูลบุคคล
+    ยอดสรุปและแผนที่นับเฉพาะรายงานที่รับเรื่องแล้ว · latest = ฉบับล่าสุดของทุกหน่วยงาน พร้อมสถานะ */
 const PUBLIC_VIEWER = { userId: 'public', username: 'public', fullname: '', role: 'reporter', province: '', district: '', school_id: '', affiliation_id: '', pid: '', tokenHash: '' } as S;
 export async function publicFloodSummary(db: D1Database, province: string) {
   const [all, schools, damages] = await Promise.all([loadReports(db), schoolsFor(db), loadDamages(db)]);
@@ -131,10 +133,20 @@ export async function publicFloodSummary(db: D1Database, province: string) {
   const points = mapPoints(currentReports(reports), schools, true) // หน่วยงานที่ไม่มีพิกัดยังอยู่ในรายการ
     .sort((a, b) => b.report_date.localeCompare(a.report_date) || b.water_level_cm - a.water_level_cm)
     .map(({ id, school_code, status, ...m }) => m);
-  // จำนวนรายงานตามสถานะ (รอยืนยันนับเป็นตัวเลขเท่านั้น ไม่เปิดเผยรายละเอียดก่อนตรวจสอบ)
+  // จำนวนรายงานตามสถานะ
   const inProv = all.filter((r) => !p || norm(r.province) === p);
   const byStatus = { approved: inProv.filter((r) => norm(r.status) === 'approved').length, pending: inProv.filter((r) => norm(r.status) === 'pending').length };
-  return { province: p, stats, registry, points, byStatus };
+  const at = (r: any) => ymd(r.report_date) + '|' + String(r.created_at || '');
+  const latest = latestPerUnit(inProv, true)
+    .sort((a, b) => at(b).localeCompare(at(a)))
+    .slice(0, MAX_PUBLIC_LATEST)
+    .map((r) => {
+      const status = ['approved', 'rejected'].includes(norm(r.status)) ? norm(r.status) : 'pending';
+      const unit = { place_type: placeTypeOf(r), school_name: norm(r.school_name), district: norm(r.district), report_date: ymd(r.report_date), status };
+      // รายงานที่ยกเลิก: แสดงเฉพาะชื่อหน่วยงานและสถานะ ไม่เผยแพร่ตัวเลขที่ไม่ผ่านการตรวจ
+      return status === 'rejected' ? unit : { ...unit, water_level_cm: num(r.water_level_cm), severity: severityOf(r.water_level_cm), teaching_status: norm(r.teaching_status) };
+    });
+  return { province: p, stats, registry, points, byStatus, latest };
 }
 
 function mapPoints(reports: any[], schools: any[], keepNoCoords = false) {
