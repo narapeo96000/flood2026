@@ -1224,6 +1224,10 @@
     .rpt-table td.c-unit::before, .rpt-table td.actions::before { display: none; }
     .rpt-table td.actions { text-align: right; }
   }
+  .sch-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .sch-tabs button { font: inherit; font-size: 13.5px; cursor: pointer; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border, rgba(148,163,184,.35)); background: transparent; color: inherit; }
+  .sch-tabs button span { font-size: 12px; opacity: .75; margin-left: 4px; }
+  .sch-tabs button.on { background: #6d4aff; border-color: #6d4aff; color: #fff; }
   .unit-status { margin: 0 0 12px; font-size: 13.5px; display: none; width: 100%; }
   .unit-status.show { display: block; }
   .unit-status .us { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid; line-height: 1.5; flex-wrap: wrap; }
@@ -2269,6 +2273,7 @@
               <button class="btn btn-primary btn-sm" onclick="showSchoolModal()"><i class="fas fa-plus"></i> เพิ่มหน่วยงาน</button>
             </div>
             <div class="card-body">
+              <div class="sch-tabs" id="school-tabs" role="tablist" aria-label="ประเภทหน่วยงาน"></div>
               <div class="table-wrapper">
                 <table>
                   <thead><tr><th>#</th><th>รหัสหน่วยงาน</th><th>ชื่อ</th><th>จังหวัด</th><th>อำเภอ</th><th>ติดต่อ</th><th>พิกัด</th><th>สถานะ</th><th></th></tr></thead>
@@ -5339,10 +5344,24 @@ function loadSchools() {
   }).catch(function() { Swal.close(); toast('error', 'โหลดข้อมูลไม่สำเร็จ'); });
 }
 
-function renderSchoolsTable(schools) {
+// แท็บแยกประเภทในทะเบียนหน่วยงาน
+var SCHOOL_TABS = [['โรงเรียน', 'สถานศึกษา'], ['ศพด.', 'ศูนย์เด็กเล็ก'], ['วัด', 'วัด'], ['มัสยิด', 'มัสยิด'], ['ปอเนาะ', 'ปอเนาะ'], ['ตาดีกา', 'ตาดีกา']];
+function selectSchoolTab(type) {
+  APP.schoolTab = type;
+  renderSchoolsTable(APP.schools || []);
+}
+function renderSchoolsTable(all) {
   var tbody = $('#schools-tbody');
+  var tab = APP.schoolTab || SCHOOL_TABS[0][0];
+  var bar = $('#school-tabs');
+  if (bar) bar.innerHTML = SCHOOL_TABS.map(function(t) {
+    var n = all.filter(function(s) { return placeTypeOf(s) === t[0]; }).length;
+    return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" class="' + (t[0] === tab ? 'on' : '') + '" onclick="selectSchoolTab(' + jsArg(t[0]) + ')">' +
+      '<i class="fas ' + PLACE_ICON[t[0]] + '"></i> ' + t[1] + ' <span>' + n.toLocaleString('th-TH') + '</span></button>';
+  }).join('');
+  var schools = all.filter(function(s) { return placeTypeOf(s) === tab; });
   if (!schools.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted" style="padding:40px;">ไม่มีหน่วยงานในทะเบียน</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted" style="padding:40px;">ไม่มีหน่วยงานในประเภทนี้</td></tr>';
     return;
   }
   tbody.innerHTML = schools.map(function(s, i) {
@@ -5389,6 +5408,7 @@ function showSchoolModal(schoolId) {
   } else {
     $('#modal-school-title').textContent = 'เพิ่มหน่วยงาน';
     form.dataset.schoolId = '';
+    $('#sf-place-type').value = APP.schoolTab || 'โรงเรียน';   // เพิ่มจากแท็บไหน ตั้งประเภทตามแท็บนั้น
   }
 }
 
